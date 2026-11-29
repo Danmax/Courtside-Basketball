@@ -4,6 +4,7 @@ import { validateState, exportGame } from './game-transfer.js';
 import { TOURNAMENT_KEY, exportTournament } from './tournament-storage.js';
 import { validateTournament } from './tournament.js';
 import { SharedStorage } from './shared-storage.js';
+import { mountHostLogin } from './host-login.js';
 
 let selected = null;
 export const appStorage = () => selected || localStorage;
@@ -32,7 +33,8 @@ async function signIn(config) {
   let emailComplete;
   const emailSignedIn = new Promise(resolve => { emailComplete = resolve; });
   const role = readOnlyView() ? 'viewer' : 'operator';
-  if (config.emailLogin) {
+  if (config.accountLogin) mountHostLogin(panel, { request, role, signedIn: emailComplete });
+  if (config.emailLogin && !config.accountLogin) {
     const form = node('form', '', panel), label = node('label', 'Host email', form), email = node('input', '', label);
     email.type = 'email'; email.required = true; email.autocomplete = 'email'; email.maxLength = 254;
     const codeLabel = node('label', 'Sign-in code', form), code = node('input', '', codeLabel); codeLabel.hidden = true;
@@ -59,11 +61,11 @@ async function signIn(config) {
     };
   }
   let passwordParent = panel;
-  if (config.emailLogin) { passwordParent = node('details', '', panel); node('summary', 'Use access password instead', passwordParent); }
+  if (config.emailLogin || config.accountLogin) { passwordParent = node('details', '', panel); node('summary', 'Use access password instead', passwordParent); }
   const form = node('form', '', passwordParent), label = node('label', 'Access password', form), password = node('input', '', label);
   password.type = 'password'; password.required = true; password.autocomplete = 'current-password'; password.maxLength = 1024;
   const error = node('p', '', form); error.setAttribute('role', 'alert');
-  const submit = node('button', 'Sign in', form, 'primary'); submit.type = 'submit';
+  const submit = node('button', config.accountLogin ? 'Sign in with access password' : 'Sign in', form, 'primary'); submit.type = 'submit';
   localLink('Use this device’s local data', panel);
   await Promise.race([emailSignedIn, new Promise(resolve => {
     form.onsubmit = async event => {

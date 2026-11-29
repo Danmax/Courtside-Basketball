@@ -53,3 +53,22 @@ test('HTTP API requires sessions, rejects foreign origins, and keeps viewer acce
   broken = true; const failed = await call('/api/health'); assert.equal(failed.status, 503); assert.doesNotMatch(await failed.text(), /private database detail|operator-test-password/); assert.deepEqual(logs, ['ECONNREFUSED']);
   const logout = await call('/api/session', { method: 'DELETE', headers: { Origin: config.origin, Cookie: cookie } }); assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
 });
+
+test('concurrent access-password attempts cannot reuse a counter read before their request bodies', async t => {
+  const config = { origin: 'http://localhost', production: false, adminPassword: 'operator-test-password-123' };
+  const server = createAppServer({ database: {}, config }); server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+  const payload = JSON.stringify({ password: 'wrong' }), pending = [];
+  for (let i = 0; i < 20; i++) {
+    let connected, finished;
+    const ready = new Promise(resolve => { connected = resolve; }), result = new Promise(resolve => { finished = resolve; });
+    const req = http.request({ host: '127.0.0.1', port: server.address().port, path: '/api/session', method: 'POST', headers: { Origin: config.origin, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } }, res => { res.resume(); res.on('end', () => finished(res.statusCode)); });
+    req.on('socket', socket => socket.connecting ? socket.once('connect', connected) : connected()); req.flushHeaders();
+    pending.push({ req, ready, result });
+  }
+  await Promise.all(pending.map(p => p.ready));
+  for (const p of pending) p.req.end(payload);
+  const statuses = await Promise.all(pending.map(p => p.result));
+  assert.equal(statuses.filter(status => status === 401).length, 10);
+  assert.equal(statuses.filter(status => status === 429).length, 10);
+});

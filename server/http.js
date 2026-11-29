@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { createAuth } from './auth.js';
 import { createEmailAuth } from './email-auth.js';
+import { createHostAccounts } from './host-accounts.js';
 import { ApiError } from './state.js';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
@@ -16,29 +17,40 @@ async function body(req, limit) {
 export function createAppHandler({ database, config, directory = resolve('dist'), now = Date.now, fetcher = fetch, log = code => console.error('Courtside server error:', code) }) {
   const auth = createAuth(config, now), attempts = new Map();
   const emailAuth = createEmailAuth(config, { now, fetcher });
+  const accounts = createHostAccounts(config, database.hostAccounts, { now, fetcher });
   const response = (res, status, data, headers = {}) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }); res.end(JSON.stringify({ ...data, serverTime: now() })); };
   return async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     try {
-      const url = new URL(req.url, config.origin), session = auth.session(req.headers.cookie);
+      const url = new URL(req.url, config.origin);
+      let session = auth.session(req.headers.cookie);
+      if (session?.sid && !await accounts.session(session)) session = null;
       if (url.pathname.startsWith('/api/')) {
         if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin !== config.origin) throw new ApiError(403, 'This request must come from the app website.');
-        if (url.pathname === '/api/config' && req.method === 'GET') return response(res, 200, { storage: 'mysql', authenticated: !!session, role: session?.role || null, emailLogin: emailAuth.enabled });
+        if (url.pathname === '/api/config' && req.method === 'GET') return response(res, 200, { storage: 'mysql', authenticated: !!session, role: session?.role || null, emailLogin: emailAuth.enabled, accountLogin: accounts.enabled });
+        if (url.pathname === '/api/accounts/request' && req.method === 'POST') return response(res, 200, await accounts.request(await body(req, 4096), req.socket.remoteAddress || 'local'));
+        if (url.pathname === '/api/accounts/complete' && req.method === 'POST') return response(res, 200, await accounts.complete(await body(req, 4096), req.socket.remoteAddress || 'local'));
+        if (url.pathname === '/api/accounts/login' && req.method === 'POST') {
+          const account = await accounts.login(await body(req, 4096), req.socket.remoteAddress || 'local');
+          return response(res, 200, { authenticated: true, role: account.role }, { 'Set-Cookie': auth.issue(account.role, account) });
+        }
         if (url.pathname === '/api/auth/email/request' && req.method === 'POST') {
+          if (accounts.enabled) throw new ApiError(404, 'Use host account setup or sign-in.');
           const result = await emailAuth.request(await body(req, 4096), req.socket.remoteAddress || 'local');
           return response(res, 200, result);
         }
         if (url.pathname === '/api/auth/email/verify' && req.method === 'POST') {
+          if (accounts.enabled) throw new ApiError(404, 'Use host account setup or sign-in.');
           const result = emailAuth.verify(await body(req, 4096), req.socket.remoteAddress || 'local');
           return response(res, 200, { authenticated: true, role: result.role }, { 'Set-Cookie': auth.issue(result.role) });
         }
         if (url.pathname === '/api/health' && req.method === 'GET') { await database.health(); return response(res, 200, { ok: true, storage: 'mysql' }); }
         if (url.pathname === '/api/session' && req.method === 'POST') {
+          const input = await body(req, 4096);
           const id = req.socket.remoteAddress || 'local', bucket = attempts.get(id);
           if (bucket && bucket.until > now() && bucket.count >= 10) throw new ApiError(429, 'Too many sign-in attempts. Try again in a minute.');
-          const input = await body(req, 4096);
           if (!auth.passwordMatches(input?.password)) {
             if (attempts.size > 10000) for (const [key, value] of attempts) if (value.until <= now()) attempts.delete(key);
             attempts.set(id, { count: bucket?.until > now() ? bucket.count + 1 : 1, until: bucket?.until > now() ? bucket.until : now() + 60000 });
@@ -47,7 +59,10 @@ export function createAppHandler({ database, config, directory = resolve('dist')
           attempts.delete(id); const role = input.role === 'viewer' ? 'viewer' : 'operator';
           return response(res, 200, { authenticated: true, role }, { 'Set-Cookie': auth.issue(role) });
         }
-        if (url.pathname === '/api/session' && req.method === 'DELETE') return response(res, 200, { authenticated: false }, { 'Set-Cookie': auth.clear() });
+        if (url.pathname === '/api/session' && req.method === 'DELETE') {
+          await accounts.revoke(session);
+          return response(res, 200, { authenticated: false }, { 'Set-Cookie': auth.clear() });
+        }
         if (!session) throw new ApiError(401, 'Sign in to access the shared database.');
         if (url.pathname === '/api/state' && req.method === 'GET') {
           const since = url.searchParams.has('since') ? Number(url.searchParams.get('since')) : null;

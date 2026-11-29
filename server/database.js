@@ -1,6 +1,7 @@
 import mysql from 'mysql2/promise';
 import { createHash } from 'node:crypto';
 import { ApiError, changeState } from './state.js';
+import { createHostAccountStore } from './host-account-store.js';
 
 // A dedicated additive table; existing application tables are never changed.
 export const SCHEMA = `CREATE TABLE IF NOT EXISTS courtside_shared_state (
@@ -15,13 +16,15 @@ export const SCHEMA = `CREATE TABLE IF NOT EXISTS courtside_shared_state (
 
 export function createDatabase(options, factory = mysql.createPool) {
   const pool = factory(options);
+  const hostAccounts = createHostAccountStore(pool);
   function decode(row) {
     if (!row) throw new Error('Shared state has not been initialized.');
     const revision = Number(row.revision); if (!Number.isSafeInteger(revision)) throw new Error('Invalid database revision.');
     return { revision, game: row.game_state === null ? null : JSON.parse(row.game_state), tournament: row.tournament_state === null ? null : JSON.parse(row.tournament_state), lastMutationId: row.last_mutation_id };
   }
   return {
-    async initialize() { await pool.execute(SCHEMA); await pool.execute('INSERT IGNORE INTO courtside_shared_state (id) VALUES (1)'); },
+    hostAccounts,
+    async initialize() { await pool.execute(SCHEMA); await pool.execute('INSERT IGNORE INTO courtside_shared_state (id) VALUES (1)'); await hostAccounts.initialize(); },
     async health() { await pool.execute('SELECT 1'); },
     async read(since = null) {
       if (since !== null) { const [versions] = await pool.execute('SELECT revision FROM courtside_shared_state WHERE id = 1'); if (Number(versions[0]?.revision) === since) return null; }

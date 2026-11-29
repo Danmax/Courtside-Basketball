@@ -8,8 +8,8 @@ export function createAuth(config, now = Date.now) {
   const cookie = (token, age) => `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${config.production ? '; Secure' : ''}`;
   return {
     passwordMatches(value) { return typeof value === 'string' && value.length <= 1024 && timingSafeEqual(passwordHash, createHash('sha256').update(value).digest()); },
-    issue(role = 'operator') {
-      const value = Buffer.from(JSON.stringify({ role, exp: now() + maxAge * 1000 })).toString('base64url');
+    issue(role = 'operator', account = null) {
+      const value = Buffer.from(JSON.stringify({ role, exp: now() + maxAge * 1000, ...(account ? { email: account.email, sid: account.sid } : {}) })).toString('base64url');
       return cookie(value + '.' + sign(value), maxAge);
     },
     clear() { return cookie('', 0); },
@@ -20,6 +20,7 @@ export function createAuth(config, now = Date.now) {
         const [value, signature, extra] = token.split('.');
         if (extra || !signature || signature.length !== sign(value).length || !timingSafeEqual(Buffer.from(signature), Buffer.from(sign(value)))) return null;
         const session = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+        if (('email' in session || 'sid' in session) && (typeof session.email !== 'string' || typeof session.sid !== 'string' || !/^[a-f0-9-]{36}$/.test(session.sid))) return null;
         return ['operator', 'viewer'].includes(session.role) && Number.isSafeInteger(session.exp) && session.exp > now() ? session : null;
       } catch { return null; }
     },
