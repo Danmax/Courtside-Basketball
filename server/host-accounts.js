@@ -30,7 +30,7 @@ export async function passwordMatches(password, encoded = DUMMY) {
 export function createHostAccounts(config, store, { now = Date.now, fetcher = fetch } = {}) {
   const enabled = !!config.emailAuth && !!store;
   const keyed = value => createHmac('sha256', config.adminPassword).update(value).digest('hex');
-  const allowed = email => config.emailAuth?.hosts.includes(email);
+  const host = email => config.emailAuth?.hosts.includes(email);
   const requireEnabled = () => { if (!enabled) throw new ApiError(503, 'Host accounts have not been configured.'); };
   const emailInput = input => {
     const email = normalizeEmail(input?.email);
@@ -50,14 +50,14 @@ export function createHostAccounts(config, store, { now = Date.now, fetcher = fe
       await connectionLimit(address, 'email');
       await store.reserve(keyed('email:' + email), 1, 60000, now());
       const id = randomUUID(), account = await store.account(email);
-      if (allowed(email) && (purpose === 'setup' ? !account : !!account)) {
+      if (purpose === 'setup' ? !account : !!account) {
         const code = String(randomInt(0, 1000000)).padStart(6, '0');
         await store.putChallenge({ id, email, purpose, hash: codeHash(id, code), version: account?.version || null, expires: now() + 600000 }, now());
         try {
           const response = await fetcher('https://api.resend.com/emails', {
             method: 'POST', signal: AbortSignal.timeout(10000),
             headers: { Authorization: 'Bearer ' + config.emailAuth.apiKey, 'Content-Type': 'application/json', 'Idempotency-Key': 'courtside-account/' + id },
-            body: JSON.stringify({ from: config.emailAuth.from, to: [email], subject: purpose === 'setup' ? 'Set up your Courtside host account' : 'Reset your Courtside password', text: `Your Courtside ${purpose === 'setup' ? 'account verification' : 'password reset'} code is: ${code}\n\nEnter this code only at ${config.origin}. It expires in 10 minutes and works once.\nIf you did not request this, ignore this email.` }),
+            body: JSON.stringify({ from: config.emailAuth.from, to: [email], subject: purpose === 'setup' ? 'Create your Courtside account' : 'Reset your Courtside password', text: `Your Courtside ${purpose === 'setup' ? 'account verification' : 'password reset'} code is: ${code}\n\nEnter this code only at ${config.origin}. It expires in 10 minutes and works once.\nIf you did not request this, ignore this email.` }),
           });
           if (!response.ok) throw new Error('Email delivery failed');
         } catch {
@@ -74,7 +74,7 @@ export function createHostAccounts(config, store, { now = Date.now, fetcher = fe
       const fail = () => { throw new ApiError(401, 'Invalid or expired code. Request a new code if needed.'); };
       if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || typeof code !== 'string' || !/^\d{6}$/.test(code)) return fail();
       const challenge = await store.challenge(id);
-      if (!challenge || !allowed(challenge.email)) return fail();
+      if (!challenge) return fail();
       await store.reserve(keyed('challenge:' + id), 5, 600000, now());
       const account = await store.complete(id, codeHash(id, code), await hashPassword(input.password), now());
       if (!account) return fail();
@@ -86,15 +86,16 @@ export function createHostAccounts(config, store, { now = Date.now, fetcher = fe
       requireEnabled(); const email = emailInput(input);
       await connectionLimit(address, 'login');
       await store.reserve(keyed('login:' + email), 10, 15 * 60000, now());
-      const account = allowed(email) ? await store.account(email) : null;
+      const account = await store.account(email);
       const matches = await passwordMatches(input?.password, account?.passwordHash || DUMMY);
-      if (!account || !matches) throw new ApiError(401, 'Incorrect email or password. Set up your account first if you are a new host.');
+      if (!account || !matches) throw new ApiError(401, 'Incorrect email or password. Sign up first if you are a new user.');
       const sid = await store.createSession(account, now() + 8 * 60 * 60 * 1000, now());
-      return { role: input?.role === 'viewer' ? 'viewer' : 'operator', email, sid };
+      return { role: host(email) && input?.role !== 'viewer' ? 'operator' : 'viewer', email, sid };
     },
     async session(session) {
-      return enabled && allowed(session.email) && await store.session(session.sid, session.email, now());
+      return enabled && await store.session(session.sid, session.email, now());
     },
+    role(session) { return host(session.email) && session.role === 'operator' ? 'operator' : 'viewer'; },
     async revoke(session) { if (enabled && session?.sid) await store.revoke(session.sid); },
   };
 }

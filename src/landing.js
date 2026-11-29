@@ -3,6 +3,7 @@ import { node } from './ui.js';
 import { drawCourt } from './shot-court.js';
 
 const HOST = '/?view=organizer&storage=shared';
+const SIGNUP = '/?view=organizer&storage=shared&auth=signup';
 function link(parent, text, href, className = '') {
   const a = node('a', text, parent, className); a.href = href; return a;
 }
@@ -97,7 +98,8 @@ export function mountLanding(app) {
   const copy = node('div', '', hero, 'landing-hero-copy'); node('p', 'YOUR BASKETBALL GAME-DAY WORKSPACE', copy, 'landing-eyebrow');
   const h1 = node('h1', 'Every game.', copy); node('span', 'Under control.', h1);
   node('p', 'The score. The clock. The whole tournament. Bring your game-day crew together in one Courtside workspace.', copy, 'landing-lead');
-  const actions = node('div', '', copy, 'landing-actions'); link(actions, 'Open game desk', '/', 'landing-button'); link(actions, 'Explore the features', '#features', 'landing-text-link');
+  const actions = node('div', '', copy, 'landing-actions'); link(actions, 'Create an account', SIGNUP, 'landing-button'); link(actions, 'Open game desk', '/', 'landing-text-link');
+  link(copy, 'Explore the features', '#features', 'landing-text-link landing-explore-link');
   node('p', 'For tournament hosts, scorekeepers and the people making game day happen.', copy, 'landing-hero-note');
   productPreview(hero);
   const strip = node('div', '', app, 'landing-feature-strip');
@@ -127,7 +129,7 @@ export function mountLanding(app) {
   ]) { const step = node('li', '', steps); node('h3', title, step); node('p', description, step); }
   const cta = node('section', '', app, 'landing-cta');
   const ctaCopy = node('div', '', cta); node('p', 'THE NEXT GAME STARTS HERE', ctaCopy, 'landing-eyebrow'); node('h2', 'Ready for tip-off?', ctaCopy);
-  const ctaActions = node('div', '', cta, 'landing-actions'); link(ctaActions, 'Host sign in', HOST, 'landing-button'); link(ctaActions, 'Try on this device', '/?storage=local', 'landing-text-link');
+  const ctaActions = node('div', '', cta, 'landing-actions'); link(ctaActions, 'Create an account', SIGNUP, 'landing-button'); link(ctaActions, 'Try on this device', '/?storage=local', 'landing-text-link');
   const footer = node('footer', '', app, 'landing-footer');
   const footerBrand = node('div', '', footer); brand(footerBrand); node('p', 'For the people behind the game.', footerBrand);
   const links = node('nav', '', footer); links.setAttribute('aria-label', 'App shortcuts');

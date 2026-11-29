@@ -64,14 +64,14 @@ test('setup verifies an approved email once, survives handler recreation, and ne
   await f.service().revoke(login); assert.equal(await f.service().session(login), false);
 });
 
-test('unknown hosts cannot create accounts or sign in; setup cannot replace an existing password', async () => {
-  const f = fixture(), auth = await setup(f); f.advance(60000);
-  const unknown = await auth.request({ email: 'stranger@example.com', purpose: 'setup' }, 'proxy'); assert.equal(f.sent.length, 1);
-  await assert.rejects(auth.complete({ challengeId: unknown.challengeId, code: '123456', password: PASSWORD }, 'proxy'), /Invalid or expired/);
-  await assert.rejects(auth.login({ email: 'stranger@example.com', password: PASSWORD }, 'proxy'), /Incorrect email or password/);
-  const duplicate = await auth.request({ email: 'host@example.com', purpose: 'setup' }, 'proxy'); assert.equal(f.sent.length, 1);
+test('any email can verify and sign in as a viewer; setup cannot replace an existing password', async () => {
+  const f = fixture(), auth = await setup(f, 'fan@example.com'); f.advance(60000);
+  const viewer = await auth.login({ email: 'fan@example.com', password: PASSWORD, role: 'operator' }, 'proxy');
+  assert.equal(viewer.role, 'viewer'); assert.equal(await auth.session(viewer), true);
+  await assert.rejects(auth.login({ email: 'unregistered@example.com', password: PASSWORD }, 'proxy'), /Incorrect email or password/);
+  const duplicate = await auth.request({ email: 'fan@example.com', purpose: 'setup' }, 'proxy'); assert.equal(f.sent.length, 1);
   await assert.rejects(auth.complete({ challengeId: duplicate.challengeId, code: f.code(), password: 'a different passphrase' }, 'proxy'), /Invalid or expired/);
-  assert.equal((await auth.login({ email: 'host@example.com', password: PASSWORD }, 'proxy')).role, 'operator');
+  assert.equal((await auth.login({ email: 'fan@example.com', password: PASSWORD }, 'proxy')).role, 'viewer');
 });
 
 test('password reset invalidates old sessions and passwords and requires fresh login', async () => {
@@ -99,7 +99,7 @@ test('codes expire, stop after five guesses, and delivery failure leaves no chal
 test('unknown email requests behind the same proxy do not lock out an approved host', async () => {
   const f = fixture(), auth = f.service();
   for (let i = 0; i < 10; i++) await auth.request({ email: `stranger${i}@example.com`, purpose: 'setup' }, 'proxy');
-  await auth.request({ email: 'host@example.com', purpose: 'setup' }, 'proxy'); assert.equal(f.sent.length, 1);
+  await auth.request({ email: 'host@example.com', purpose: 'setup' }, 'proxy'); assert.equal(f.sent.length, 11); assert.deepEqual(f.sent.at(-1).to, ['host@example.com']);
 });
 
 test('parallel password attempts consume the account limit atomically', async () => {
@@ -128,4 +128,40 @@ test('HTTP host accounts issue revocable cookies, reject foreign origins and kee
   assert.equal((await fetch(base + '/api/state', { headers: { Cookie: cookie } })).status, 401);
   const operator = await post('/api/accounts/login', { email: 'host@example.com', password: PASSWORD });
   assert.equal((await operator.json()).role, 'operator');
+});
+
+test('public signup requires verification and does not grant write access or allow role escalation', async t => {
+  const f = fixture(), settings = structuredClone(config); let writes = 0;
+  const server = createAppServer({ config: settings, database: { hostAccounts: f.store, async read() { return { revision: 0, game: null, tournament: null }; }, async write() { writes++; return { revision: writes, game: null, tournament: null }; } }, now: f.now, fetcher: f.fetcher });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (path, body) => fetch(base + path, { method: 'POST', headers: { Origin: settings.origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const started = await post('/api/accounts/request', { email: 'fan@example.com', purpose: 'setup', role: 'operator' });
+  assert.equal(started.status, 200); const { challengeId } = await started.json();
+  assert.equal((await post('/api/accounts/login', { email: 'fan@example.com', password: PASSWORD })).status, 401);
+  assert.equal((await post('/api/accounts/complete', { challengeId, code: f.code(), password: PASSWORD, role: 'operator' })).status, 200);
+  const login = await post('/api/accounts/login', { email: 'fan@example.com', password: PASSWORD, role: 'operator' });
+  assert.equal((await login.json()).role, 'viewer'); const cookie = login.headers.get('set-cookie').split(';')[0];
+  assert.equal((await fetch(base + '/api/state', { headers: { Cookie: cookie } })).status, 200);
+  const write = cookie => fetch(base + '/api/state', { method: 'PUT', headers: { Cookie: cookie, Origin: settings.origin, 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal((await write(cookie)).status, 403); assert.equal(writes, 0);
+  await setup(f);
+  const host = await post('/api/accounts/login', { email: 'host@example.com', password: PASSWORD, role: 'operator' });
+  assert.equal((await host.json()).role, 'operator'); const hostCookie = host.headers.get('set-cookie').split(';')[0];
+  assert.equal((await write(hostCookie)).status, 200); assert.equal(writes, 1);
+  settings.emailAuth.hosts = [];
+  assert.equal((await write(hostCookie)).status, 403); assert.equal(writes, 1);
+  assert.equal((await (await fetch(base + '/api/config', { headers: { Cookie: hostCookie } })).json()).role, 'viewer');
+});
+
+test('a public user can reset their password without gaining host privileges', async () => {
+  const f = fixture(), auth = await setup(f, 'fan@example.com');
+  const before = await auth.login({ email: 'fan@example.com', password: PASSWORD }, 'proxy');
+  f.advance(60000);
+  const reset = await auth.request({ email: 'fan@example.com', purpose: 'reset' }, 'proxy');
+  await auth.complete({ challengeId: reset.challengeId, code: f.code(), password: 'a new public user passphrase', role: 'operator' }, 'proxy');
+  assert.equal(await auth.session(before), false);
+  const after = await auth.login({ email: 'fan@example.com', password: 'a new public user passphrase', role: 'operator' }, 'proxy');
+  assert.equal(after.role, 'viewer'); assert.equal(await auth.session(after), true);
 });

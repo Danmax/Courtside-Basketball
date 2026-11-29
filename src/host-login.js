@@ -1,8 +1,8 @@
 import { node } from './ui.js';
 
-export function mountHostLogin(panel, { request, role, signedIn }) {
+export function mountHostLogin(panel, { request, role, signedIn, initialMode = 'login' }) {
   const section = node('section', '', panel);
-  node('h2', 'Host account', section);
+  node('h2', 'Courtside account', section);
   const form = node('form', '', section);
   const emailLabel = node('label', 'Email address', form), email = node('input', '', emailLabel);
   email.type = 'email'; email.required = true; email.autocomplete = 'username'; email.maxLength = 254;
@@ -17,9 +17,9 @@ export function mountHostLogin(panel, { request, role, signedIn }) {
   const error = node('p', '', form); error.setAttribute('role', 'alert');
   const submit = node('button', 'Sign in', form, 'primary'); submit.type = 'submit';
   const actions = node('div', '', section, 'database-choice-actions');
-  const setup = node('button', 'Create host account', actions), reset = node('button', 'Forgot password?', actions), back = node('button', 'Back to sign in', actions), resend = node('button', 'Request another code', actions);
+  const setup = node('button', 'Sign up', actions), reset = node('button', 'Forgot password?', actions), back = node('button', 'Back to sign in', actions), resend = node('button', 'Request another code', actions);
   for (const button of [setup, reset, back, resend]) button.type = 'button';
-  let mode = 'login', challengeId = null, busy = false;
+  let mode = initialMode === 'setup' ? 'setup' : 'login', challengeId = null, busy = false;
   function render() {
     const completing = !!challengeId;
     passwordLabel.hidden = mode !== 'login' && !completing; password.required = !passwordLabel.hidden;
@@ -29,7 +29,7 @@ export function mountHostLogin(panel, { request, role, signedIn }) {
     email.readOnly = completing || busy;
     setup.hidden = reset.hidden = mode !== 'login'; back.hidden = mode === 'login'; resend.hidden = !completing;
     submit.textContent = mode === 'login' ? 'Sign in' : completing ? 'Verify email and save password' : mode === 'setup' ? 'Send account verification code' : 'Send password reset code';
-    help.textContent = mode === 'login' ? 'Use your Courtside account password.' : completing ? 'Choose a password of 15–128 characters. The code expires after 10 minutes.' : mode === 'setup' ? 'Only approved host emails can create an account. We’ll email you a verification code.' : 'We’ll email a reset code to the address for your host account.';
+    help.textContent = mode === 'login' ? 'Use your Courtside account password.' : completing ? 'Choose a password of 15–128 characters. The code expires after 10 minutes.' : mode === 'setup' ? 'Create an account to view player stats and game results. We’ll email you a verification code. Approved hosts can also manage games and tournaments.' : 'We’ll email a reset code to the address for your Courtside account.';
     for (const control of [submit, setup, reset, back, resend]) control.disabled = busy;
   }
   function changeMode(next) {
@@ -41,8 +41,8 @@ export function mountHostLogin(panel, { request, role, signedIn }) {
     event.preventDefault(); if (busy) return; busy = true; error.textContent = ''; render();
     try {
       if (mode === 'login') {
-        await request('/api/accounts/login', { method: 'POST', body: { email: email.value, password: password.value, role } });
-        password.value = ''; signedIn();
+        const result = await request('/api/accounts/login', { method: 'POST', body: { email: email.value, password: password.value, role } });
+        password.value = ''; signedIn(result);
       } else if (!challengeId) {
         const result = await request('/api/accounts/request', { method: 'POST', body: { email: email.value, purpose: mode } });
         challengeId = result.challengeId; message.textContent = result.message; render(); code.focus();

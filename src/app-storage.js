@@ -29,11 +29,12 @@ function setupPanel(title, text) {
   const panel = node('section', '', root, 'database-setup'); node('span', 'COURTSIDE · SHARED STORAGE', panel, 'eyebrow'); node('h1', title, panel); node('p', text, panel); return panel;
 }
 async function signIn(config) {
-  const panel = setupPanel('Connect to Courtside', readOnlyView() ? 'Sign in to open this display. Display access cannot save changes.' : 'Sign in as a host to manage the shared game and tournament.');
+  const signup = params().get('auth') === 'signup';
+  const panel = setupPanel(signup ? 'Create your Courtside account' : 'Connect to Courtside', signup ? 'Verify your email to view player stats and game results. Approved hosts also have editing access.' : readOnlyView() ? 'Sign in to view the game. Display access cannot save changes.' : 'Sign in to view player stats and results. Approved hosts can manage the shared game and tournament.');
   let emailComplete;
   const emailSignedIn = new Promise(resolve => { emailComplete = resolve; });
   const role = readOnlyView() ? 'viewer' : 'operator';
-  if (config.accountLogin) mountHostLogin(panel, { request, role, signedIn: emailComplete });
+  if (config.accountLogin) mountHostLogin(panel, { request, role, signedIn: emailComplete, initialMode: params().get('auth') === 'signup' ? 'setup' : 'login' });
   if (config.emailLogin && !config.accountLogin) {
     const form = node('form', '', panel), label = node('label', 'Host email', form), email = node('input', '', label);
     email.type = 'email'; email.required = true; email.autocomplete = 'email'; email.maxLength = 254;
@@ -67,10 +68,10 @@ async function signIn(config) {
   const error = node('p', '', form); error.setAttribute('role', 'alert');
   const submit = node('button', config.accountLogin ? 'Sign in with access password' : 'Sign in', form, 'primary'); submit.type = 'submit';
   localLink('Use this device’s local data', panel);
-  await Promise.race([emailSignedIn, new Promise(resolve => {
+  return Promise.race([emailSignedIn, new Promise(resolve => {
     form.onsubmit = async event => {
       event.preventDefault(); if (submit.disabled) return; submit.disabled = true; error.textContent = '';
-      try { await request('/api/session', { method: 'POST', body: { password: password.value, role: readOnlyView() ? 'viewer' : 'operator' } }); password.value = ''; resolve(); }
+      try { const result = await request('/api/session', { method: 'POST', body: { password: password.value, role: readOnlyView() ? 'viewer' : 'operator' } }); password.value = ''; resolve(result); }
       catch (e) { password.value = ''; error.textContent = e.message; submit.disabled = false; password.focus(); }
     };
   })]);
@@ -124,19 +125,33 @@ export async function initializeAppStorage() {
     const banner = node('div', '', document.body, 'database-status'); banner.dataset.phase = 'local'; node('span', 'This device only · Shared data is not in use', banner); localLink('Open shared data', banner, true); document.getElementById('app').before(banner); return;
   }
   const response = await fetch('/api/config', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
-  if (response.status === 404 || (response.ok && !response.headers.get('content-type')?.includes('application/json'))) return; // Static Vite builds keep the existing local mode.
+  if (response.status === 404 || (response.ok && !response.headers.get('content-type')?.includes('application/json'))) {
+    if (params().get('auth') === 'signup') throw new Error('Account sign-up requires the Courtside server. Please try again when the server is available.');
+    return; // Static Vite builds keep the existing local mode.
+  }
   if (!response.ok) throw new Error('The database server could not be reached.');
   const config = await response.json();
   if (config.storage !== 'mysql') throw new Error('Unexpected database server configuration.');
-  if (!config.authenticated || (!readOnlyView() && config.role !== 'operator')) await signIn(config);
+  if (params().get('auth') === 'signup' && !config.accountLogin) throw new Error('Email sign-up has not been configured on this server.');
+  if (!config.authenticated || (!readOnlyView() && config.role !== 'operator')) {
+    const result = await signIn(config);
+    if (result?.role) config.role = result.role;
+    if (result?.role === 'viewer' && !readOnlyView()) {
+      location.replace('/?view=players&storage=shared'); return false;
+    }
+  }
+  if (config.accountLogin && config.role === 'viewer') {
+    for (const link of document.querySelectorAll('.primary-nav [data-view]')) if (['control', 'organizer', 'tournament', 'shots', 'referee'].includes(link.dataset.view)) link.hidden = true;
+  }
   const started = Date.now(), result = await request('/api/state');
-  const banner = node('div', '', document.body, 'database-status'), label = node('span', 'Shared database · Connected', banner); document.getElementById('app').before(banner);
-  const storage = new SharedStorage({ state: result.state, request, readOnly: readOnlyView(), notify: () => window.dispatchEvent(new StorageEvent('storage', { key: null })), status: phase => {
-    banner.dataset.phase = phase; label.textContent = phase === 'saving' ? 'Shared database · Saving…' : phase === 'offline' ? 'Shared database · Connection interrupted; review before retrying' : 'Shared database · Connected';
+  const connectedText = config.role === 'viewer' ? 'Shared database · View-only access' : 'Shared database · Connected';
+  const banner = node('div', '', document.body, 'database-status'), label = node('span', connectedText, banner); document.getElementById('app').before(banner);
+  const storage = new SharedStorage({ state: result.state, request, readOnly: readOnlyView() || config.role === 'viewer', notify: () => window.dispatchEvent(new StorageEvent('storage', { key: null })), status: phase => {
+    banner.dataset.phase = phase; label.textContent = phase === 'saving' ? 'Shared database · Saving…' : phase === 'offline' ? 'Shared database · Connection interrupted; review before retrying' : connectedText;
   } });
   storage.offset = result.serverTime - (started + Date.now()) / 2; selected = storage;
   await chooseSharedData(storage); document.getElementById('app').replaceChildren();
-  if (!readOnlyView()) {
+  if (!readOnlyView() || (params().get('view') === 'players' && params().get('display') !== '1')) {
     const logout = node('button', 'Sign out', banner); logout.type = 'button'; logout.onclick = async () => { try { await request('/api/session', { method: 'DELETE' }); location.reload(); } catch (e) { label.textContent = e.message; } };
   }
   setInterval(() => storage.refresh().catch(() => {}), 1000);

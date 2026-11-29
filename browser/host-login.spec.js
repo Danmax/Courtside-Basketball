@@ -8,6 +8,7 @@ async function accounts(context) {
     const reply = (status, data) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ ...data, serverTime: Date.now() }) });
     if (path === '/api/config') return reply(200, { storage: 'mysql', authenticated: fixture.authenticated, role: fixture.role, emailLogin: true, accountLogin: true });
     if (path === '/api/state') return reply(200, { state: { revision: 0, game, tournament: null } });
+    if (path === '/api/session' && req.method() === 'DELETE') { fixture.authenticated = false; return reply(200, { authenticated: false }); }
     const input = req.postDataJSON(); calls.push({ path, input });
     if (path === '/api/accounts/request') return reply(200, { challengeId: 'account-challenge', message: 'Check your inbox for a verification code.' });
     if (path === '/api/accounts/complete') {
@@ -16,7 +17,7 @@ async function accounts(context) {
     }
     if (path === '/api/accounts/login') {
       if (input.password !== 'my host account passphrase') return reply(401, { error: 'Incorrect email or password.' });
-      fixture.authenticated = true; fixture.role = input.role; return reply(200, { authenticated: true, role: input.role });
+      fixture.authenticated = true; fixture.role = input.email === 'courtside@frowear.com' ? input.role : 'viewer'; return reply(200, { authenticated: true, role: fixture.role });
     }
     if (path === '/api/session' && req.method() === 'POST') { fixture.authenticated = true; return reply(200, { authenticated: true, role: 'operator' }); }
     return reply(404, { error: 'Not found' });
@@ -27,7 +28,7 @@ async function accounts(context) {
 test('approved host can verify email, create a password and sign in without browser-stored credentials', async ({ page, context }) => {
   const calls = await accounts(context); await page.goto('/');
   await page.getByLabel('Email address', { exact: true }).fill('courtside@frowear.com');
-  await page.getByRole('button', { name: 'Create host account', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign up', exact: true }).click();
   await page.getByRole('button', { name: 'Send account verification code', exact: true }).click();
   await expect(page.getByRole('status').first()).toContainText('Check your inbox');
   await page.getByLabel('Verification code', { exact: true }).fill('123456');
@@ -75,4 +76,38 @@ test('email/password login handles errors, requests viewer access for displays a
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.locator('#AValue')).toHaveText('0'); expect(calls.at(-1).input.role).toBe('viewer');
   await expect(page.getByRole('button')).toHaveCount(0);
+});
+
+test('landing signup admits a public email and routes the verified viewer to player stats', async ({ page, context }) => {
+  const calls = await accounts(context); await page.goto('/?view=home');
+  await page.getByRole('link', { name: 'Create an account', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Send account verification code', exact: true })).toBeVisible();
+  await expect(page.locator('#app')).toContainText('view player stats and game results');
+  await page.getByLabel('Email address', { exact: true }).fill('fan@example.com');
+  await page.getByRole('button', { name: 'Send account verification code', exact: true }).click();
+  await page.getByLabel('Verification code', { exact: true }).fill('123456');
+  await page.getByLabel('Password', { exact: true }).fill('my host account passphrase');
+  await page.getByLabel('Confirm password', { exact: true }).fill('my host account passphrase');
+  await page.getByRole('button', { name: 'Verify email and save password', exact: true }).click();
+  await page.getByLabel('Password', { exact: true }).fill('my host account passphrase');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(/view=players/);
+  await expect(page.getByRole('heading', { name: 'Player stats', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  expect(calls.find(c => c.path === '/api/accounts/request').input.email).toBe('fan@example.com');
+  expect(calls.at(-1).path).toBe('/api/accounts/login');
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+  expect(stored).not.toContain('passphrase'); expect(stored).not.toContain('123456');
+  await expect(page.locator('.database-status')).toContainText('View-only access');
+  await expect(page.locator('.primary-nav').getByRole('link', { name: 'Tournament', exact: true })).not.toBeVisible();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByLabel('Email address', { exact: true })).toBeVisible();
+});
+
+test('signup reports missing backend configuration instead of opening a local editor', async ({ page, context }) => {
+  await context.route('**/api/config', route => route.fulfill({ status: 404, contentType: 'application/json', body: '{}' }));
+  await page.goto('/?view=organizer&storage=shared&auth=signup');
+  await expect(page.getByRole('heading', { name: 'Shared data unavailable', exact: true })).toBeVisible();
+  await expect(page.locator('#app')).toContainText('Account sign-up requires the Courtside server');
+  await expect(page.getByRole('button', { name: 'Add team', exact: true })).toHaveCount(0);
 });
