@@ -30,7 +30,7 @@ export function mountPlayerStats(app) {
   }
   const sourceInput = select('Stats source', 'stats-source', []);
   const teamInput = select('Team', 'stats-team', [['all', 'All teams']]);
-  const searchLabel = node('label', 'Find a player', controls), search = node('input', '', searchLabel); search.id = 'stats-search'; search.type = 'search'; search.placeholder = 'Name or jersey number';
+  const searchLabel = node('label', 'Find a player', controls), search = node('input', '', searchLabel); search.id = 'stats-search'; search.type = 'search'; search.placeholder = 'Name, jersey, position or hometown';
   const metric = select('Sort by', 'stats-metric', [['pts', 'Points'], ['reb', 'Rebounds'], ['ast', 'Assists'], ['stl', 'Steals'], ['blk', 'Blocks'], ['fls', 'Personal fouls'], ['ms', 'Playing time']]);
   const mode = select('Display values', 'stats-mode', [['totals', 'Totals'], ['average', 'Per recorded appearance']]);
   const floorLabel = node('label', '', controls, 'floor-filter'), floor = node('input', '', floorLabel); floor.type = 'checkbox'; floor.id = 'stats-floor'; node('span', 'On floor only', floorLabel);
@@ -62,7 +62,7 @@ export function mountPlayerStats(app) {
     if (source === 'current') {
       if (!current) return { error: gameError };
       const game = structuredClone(current); tick(game, appNow());
-      return { game, rows: gamePlayers(game), label: 'Current game · ' + game.teams.A.name + ' vs ' + game.teams.B.name, facts: gameFacts(game), final: false };
+      return { game, rows: gamePlayers(game, 'current', false, tournament), label: 'Current game · ' + game.teams.A.name + ' vs ' + game.teams.B.name, facts: gameFacts(game), final: false };
     }
     if (!tournament) return { error: tournamentError };
     if (source === 'tournament') {
@@ -94,13 +94,14 @@ export function mountPlayerStats(app) {
     for (const p of rows) {
       const row = node('tr', '', body, selected === p.key ? 'selected-player' : ''); row.dataset.playerKey = p.key;
       const nameCell = node('th', '', row); nameCell.scope = 'row';
-      const who = node('div', '', nameCell, 'stats-player-name'); node('span', '#' + p.number, who, 'jersey');
+      const who = node('div', '', nameCell, 'stats-player-name'); profileImage(who, p.profile?.photo, p.name + ' photo'); node('span', '#' + p.number, who, 'jersey');
       const name = node(interactive ? 'button' : 'strong', p.name, who);
       if (interactive) {
         name.type = 'button'; name.setAttribute('aria-label', `View stats for #${p.number} ${p.name}`); name.setAttribute('aria-pressed', String(selected === p.key));
         name.onclick = () => { selected = p.key; render(); content.querySelector('.player-feature')?.focus({ preventScroll: true }); };
       }
-      node('td', p.teamName, row, 'player-team-cell'); node('td', p.gp || '—', row).dataset.label = 'REC GP';
+      if (p.profile) node('small', [p.profile.position, formatHeight(p.profile.heightCm)].filter(Boolean).join(' · '), nameCell, 'stats-profile-summary');
+      const teamCell = node('td', '', row, 'player-team-cell'); profileImage(teamCell, p.teamLogo, p.teamName + ' logo', 'team-logo'); node('span', p.teamName, teamCell); node('td', p.gp || '—', row).dataset.label = 'REC GP';
       for (const key of statKeys) node('td', value(p, key), row).dataset.label = key === 'ms' ? 'MIN' : key === 'fls' ? 'PF' : key.toUpperCase();
     }
     if (!rows.length) node('p', 'No players match this view. Try another team, source or search.', parent, 'empty-state');
@@ -110,8 +111,14 @@ export function mountPlayerStats(app) {
     node('span', 'PLAYER SPOTLIGHT', feature, 'eyebrow');
     const header = node('div', '', feature, 'spotlight-header'); node('span', player.number, header, 'spotlight-jersey');
     profileImage(header, player.profile?.photo, player.name + ' photo', 'profile-portrait');
-    const identity = node('div', '', header); node('h2', player.name, identity); node('p', player.teamName, identity);
-    if (player.profile) { node('p', [player.profile.position, formatHeight(player.profile.heightCm), player.profile.hometown].filter(Boolean).join(' · '), identity, 'muted'); if (player.profile.bio) node('p', player.profile.bio, identity, 'profile-bio'); }
+    const identity = node('div', '', header); node('h2', player.name, identity); node('p', player.teamName, identity); profileImage(identity, player.teamLogo, player.teamName + ' logo', 'team-logo');
+    if (player.profile) {
+      const details = node('dl', '', feature, 'player-profile-details');
+      for (const [label, value] of [['Position', player.profile.position], ['Height', formatHeight(player.profile.heightCm)], ['Hometown', player.profile.hometown]]) {
+        if (!value) continue; const entry = node('div', '', details); node('dt', label, entry); node('dd', value, entry);
+      }
+      if (player.profile.bio) node('p', player.profile.bio, feature, 'profile-bio');
+    }
     node('span', source === 'current' ? player.status.toUpperCase() : player.identityScope === 'match' ? 'GAME-ONLY PLAYER' : 'RECORDED STATS', feature, 'spotlight-status' + (player.out && source === 'current' ? ' foul-warning' : ''));
     const line = node('div', '', feature, 'spotlight-numbers');
     for (const [key, label] of [['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK'], ['fls', 'PF']]) {
@@ -151,7 +158,7 @@ export function mountPlayerStats(app) {
       return;
     }
     const query = search.value.trim().toLocaleLowerCase();
-    const rows = rankPlayers(data.rows.filter(p => (teamInput.value === 'all' || p.teamId === teamInput.value) && (!floor.checked || source !== 'current' || p.on) && (!query || p.name.toLocaleLowerCase().includes(query) || String(p.number).includes(query))), metric.value, average);
+    const rows = rankPlayers(data.rows.filter(p => (teamInput.value === 'all' || p.teamId === teamInput.value) && (!floor.checked || source !== 'current' || p.on) && (!query || p.name.toLocaleLowerCase().includes(query) || String(p.number).includes(query) || p.profile?.position?.toLocaleLowerCase().includes(query) || p.profile?.hometown?.toLocaleLowerCase().includes(query))), metric.value, average);
     if (!rows.some(p => p.key === selected)) selected = rows[0]?.key || null;
     const showcase = node('div', '', content, 'stats-showcase');
     const player = rows.find(p => p.key === selected);

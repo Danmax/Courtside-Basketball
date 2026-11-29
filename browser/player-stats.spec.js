@@ -102,3 +102,21 @@ test('empty tournament and corrupt current data give honest read-only empty/erro
   await expect(page.getByRole('alert')).toContainText('cannot be read');
   expect(await page.evaluate(key => localStorage.getItem(key), gameKey)).toBe('{broken');
 });
+
+test('stats show and search linked player profiles without changing the game or archived profiles', async ({page}) => {
+  const {t,game} = fixture();
+  const team = t.teams.find(team => team.id === game.matchLink.awayId);
+  team.players[0].profile = {position:'Point guard',heightCm:188,hometown:'San Juan',bio:'Team captain',photo:''};
+  await seed(page,game,t); const before = await page.evaluate(key => localStorage.getItem(key),gameKey);
+  await page.getByLabel('Find a player',{exact:true}).fill('San Juan');
+  await expect(page.locator('.player-stat-table tbody tr')).toHaveCount(1);
+  await expect(page.locator('.player-profile-details')).toContainText(`6'2" (188 cm)`);
+  await expect(page.locator('.player-profile-details')).toContainText('Point guard');
+  await expect(page.locator('.profile-bio')).toHaveText('Team captain');
+  await expect(page.locator('.stats-profile-summary')).toContainText('Point guard');
+  expect(await page.evaluate(key => localStorage.getItem(key),gameKey)).toBe(before);
+  await page.getByLabel('Stats source',{exact:true}).selectOption('tournament');
+  await expect(page.locator('.player-profile-details')).toContainText('San Juan');
+  await page.getByLabel('Stats source',{exact:true}).selectOption('match:'+t.matches[0].id);
+  await expect(page.locator('.player-stat-table tbody tr')).toHaveCount(0);
+});

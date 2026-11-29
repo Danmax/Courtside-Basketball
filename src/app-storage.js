@@ -27,20 +27,51 @@ function setupPanel(title, text) {
   const root = document.getElementById('app'); root.replaceChildren();
   const panel = node('section', '', root, 'database-setup'); node('span', 'COURTSIDE · SHARED STORAGE', panel, 'eyebrow'); node('h1', title, panel); node('p', text, panel); return panel;
 }
-async function signIn() {
-  const panel = setupPanel('Connect to Courtside', readOnlyView() ? 'Enter the access password to open this display. Display access cannot save changes.' : 'Enter your operator password to manage the shared game and tournament.');
-  const form = node('form', '', panel), label = node('label', 'Access password', form), password = node('input', '', label);
+async function signIn(config) {
+  const panel = setupPanel('Connect to Courtside', readOnlyView() ? 'Sign in to open this display. Display access cannot save changes.' : 'Sign in as a host to manage the shared game and tournament.');
+  let emailComplete;
+  const emailSignedIn = new Promise(resolve => { emailComplete = resolve; });
+  const role = readOnlyView() ? 'viewer' : 'operator';
+  if (config.emailLogin) {
+    const form = node('form', '', panel), label = node('label', 'Host email', form), email = node('input', '', label);
+    email.type = 'email'; email.required = true; email.autocomplete = 'email'; email.maxLength = 254;
+    const codeLabel = node('label', 'Sign-in code', form), code = node('input', '', codeLabel); codeLabel.hidden = true;
+    code.type = 'text'; code.inputMode = 'numeric'; code.autocomplete = 'one-time-code'; code.pattern = '[0-9]{6}'; code.maxLength = 6;
+    const message = node('p', '', form); message.setAttribute('role', 'status');
+    const error = node('p', '', form); error.setAttribute('role', 'alert');
+    const submit = node('button', 'Email me a sign-in code', form, 'primary'); submit.type = 'submit';
+    const again = node('button', 'Request another code', form); again.type = 'button'; again.hidden = true;
+    let challengeId = null;
+    again.onclick = () => { challengeId = null; email.readOnly = false; code.required = false; code.value = ''; codeLabel.hidden = again.hidden = true; message.textContent = error.textContent = ''; submit.textContent = 'Email me a sign-in code'; email.focus(); };
+    form.onsubmit = async event => {
+      event.preventDefault(); if (submit.disabled) return; submit.disabled = again.disabled = true; error.textContent = '';
+      try {
+        if (!challengeId) {
+          const result = await request('/api/auth/email/request', { method: 'POST', body: { email: email.value, role } });
+          challengeId = result.challengeId; email.readOnly = true; codeLabel.hidden = again.hidden = false; code.required = true;
+          message.textContent = result.message; submit.textContent = 'Verify and sign in'; code.focus();
+        } else {
+          await request('/api/auth/email/verify', { method: 'POST', body: { challengeId, code: code.value } });
+          code.value = ''; emailComplete();
+        }
+      } catch (e) { error.textContent = e.message; code.value = ''; if (challengeId) code.focus(); }
+      finally { submit.disabled = again.disabled = false; }
+    };
+  }
+  let passwordParent = panel;
+  if (config.emailLogin) { passwordParent = node('details', '', panel); node('summary', 'Use access password instead', passwordParent); }
+  const form = node('form', '', passwordParent), label = node('label', 'Access password', form), password = node('input', '', label);
   password.type = 'password'; password.required = true; password.autocomplete = 'current-password'; password.maxLength = 1024;
   const error = node('p', '', form); error.setAttribute('role', 'alert');
   const submit = node('button', 'Sign in', form, 'primary'); submit.type = 'submit';
   localLink('Use this device’s local data', panel);
-  await new Promise(resolve => {
+  await Promise.race([emailSignedIn, new Promise(resolve => {
     form.onsubmit = async event => {
       event.preventDefault(); if (submit.disabled) return; submit.disabled = true; error.textContent = '';
       try { await request('/api/session', { method: 'POST', body: { password: password.value, role: readOnlyView() ? 'viewer' : 'operator' } }); password.value = ''; resolve(); }
       catch (e) { password.value = ''; error.textContent = e.message; submit.disabled = false; password.focus(); }
     };
-  });
+  })]);
 }
 function download(text, name) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' })), a = node('a', '', document.body); a.href = url; a.download = name; a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -95,7 +126,7 @@ export async function initializeAppStorage() {
   if (!response.ok) throw new Error('The database server could not be reached.');
   const config = await response.json();
   if (config.storage !== 'mysql') throw new Error('Unexpected database server configuration.');
-  if (!config.authenticated || (!readOnlyView() && config.role !== 'operator')) await signIn();
+  if (!config.authenticated || (!readOnlyView() && config.role !== 'operator')) await signIn(config);
   const started = Date.now(), result = await request('/api/state');
   const banner = node('div', '', document.body, 'database-status'), label = node('span', 'Shared database · Connected', banner); document.getElementById('app').before(banner);
   const storage = new SharedStorage({ state: result.state, request, readOnly: readOnlyView(), notify: () => window.dispatchEvent(new StorageEvent('storage', { key: null })), status: phase => {

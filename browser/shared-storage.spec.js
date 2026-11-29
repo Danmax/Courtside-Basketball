@@ -77,3 +77,26 @@ test('choosing local mode remains local across navigation and opens matching dis
   await expect(page.locator('.shot-scorebar')).toContainText('2');
   await expect(page.locator('.display-menu-panel a').first()).toHaveAttribute('href', /storage=local/);
 });
+
+test('host email login handles an incorrect code, retries, and keeps credentials out of storage', async ({ page, context }) => {
+  const fixture = await api(context, { authenticated: false }); let requested = 0, verified = 0;
+  await context.route('**/api/config', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ storage: 'mysql', authenticated: false, emailLogin: true }) }));
+  await context.route('**/api/auth/email/request', async route => {
+    const data = route.request().postDataJSON(); expect(data.email).toBe('courtside@frowear.com'); expect(data.role).toBe('operator'); requested++;
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ challengeId: 'test-challenge', message: 'Check your inbox for your sign-in code.' }) });
+  });
+  await context.route('**/api/auth/email/verify', async route => {
+    const data = route.request().postDataJSON(); expect(data.challengeId).toBe('test-challenge'); verified++;
+    if (data.code !== '123456') return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Invalid or expired code.' }) });
+    fixture.authenticated = true;
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ authenticated: true, role: 'operator' }) });
+  });
+  await page.goto('/'); await page.getByLabel('Host email', { exact: true }).fill('courtside@frowear.com');
+  await page.getByRole('button', { name: 'Email me a sign-in code', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Check your inbox');
+  await page.getByLabel('Sign-in code', { exact: true }).fill('000000'); await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+  await expect(page.getByRole('alert').first()).toContainText('Invalid'); await expect(page.getByLabel('Sign-in code', { exact: true })).toHaveValue('');
+  await page.getByLabel('Sign-in code', { exact: true }).fill('123456'); await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+  await expect(page.locator('#AValue')).toHaveText('0'); expect(requested).toBe(1); expect(verified).toBe(2);
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage })); expect(stored).not.toContain('123456'); expect(stored).not.toContain('test-challenge');
+});

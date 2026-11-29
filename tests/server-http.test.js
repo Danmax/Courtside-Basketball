@@ -4,6 +4,25 @@ import { once } from 'node:events';
 import { createAppServer } from '../server/http.js';
 import { changeState } from '../server/state.js';
 import { initial, KEY } from '../src/engine.js';
+import http from 'node:http';
+import { createAppHandler } from '../server/http.js';
+
+test('a host-provided HTTP listener can use the app without creating a second server', async t => {
+  const config = { origin: 'http://localhost', production: false, adminPassword: 'operator-test-password-123' };
+  const original = http.createServer;
+  let handler;
+  try {
+    http.createServer = () => { throw new Error('Hosting already owns the server'); };
+    handler = createAppHandler({ database: {}, config });
+  } finally { http.createServer = original; }
+  const server = http.createServer((req, res) => { void handler(req, res); });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const response = await fetch(base + '/api/config');
+  assert.equal(response.status, 200); assert.equal((await response.json()).authenticated, false);
+  assert.equal((await fetch(base + '/api/state')).status, 401);
+});
 
 test('HTTP API requires sessions, rejects foreign origins, and keeps viewer access read-only', async t => {
   let current = { revision: 0, game: null, tournament: null }, broken = false; const logs = [];

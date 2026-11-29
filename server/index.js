@@ -1,5 +1,4 @@
 import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
 import { serverConfig } from './config.js';
 import { createDatabase } from './database.js';
 import { createAppServer } from './http.js';
@@ -9,12 +8,14 @@ async function start() {
   await database.initialize();
   const directory = fileURLToPath(new URL('../dist', import.meta.url));
   const server = createAppServer({ database, config, directory });
-  server.listen(config.port, '0.0.0.0', () => console.log(`Courtside server listening on port ${config.port}`));
+  server.listen(config.port, () => console.log(`Courtside server ready (${typeof server.address() === 'string' ? 'managed socket' : 'TCP listener'})`));
   let stopping = false;
   const close = () => { if (stopping) return; stopping = true; server.close(async () => { await database.close(); process.exit(0); }); };
   process.on('SIGTERM', close); process.on('SIGINT', close);
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) start().catch(error => {
+// Hostinger imports the entry module through its launcher rather than running
+// this path as process.argv[1]. Start on import as well as direct execution.
+start().catch(error => {
   console.error(error.code ? `Database startup failed (${error.code}). Check server database settings.` : error.message);
   process.exit(1);
 });

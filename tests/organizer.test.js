@@ -60,3 +60,18 @@ test('height accepts feet and inches or centimeters and formats consistently', a
   assert.equal(formatHeight(188), `6'2" (188 cm)`); assert.equal(heightInFeet(null), '');
   for (const input of [`6'12"`, `6'-2"`, 'six feet', '188.5 cm', '12', '300 cm']) assert.throws(() => parseHeight(input));
 });
+
+test('current stats use linked directory profiles while archived stats preserve snapshots and totals', async () => {
+  const { initial } = await import('../src/engine.js');
+  const { savePlayer, saveMatch, prepareMatchGame } = await import('../src/tournament.js');
+  const { gamePlayers } = await import('../src/player-stats.js');
+  const t = initialTournament(); for (const name of ['Home', 'Away']) { saveTeam(t, null, name); savePlayer(t, t.teams.at(-1).id, null, 'Captain', '1', {position:'Guard'}); }
+  saveMatch(t, null, {homeId:t.teams[0].id,awayId:t.teams[1].id,scheduledAt:'',court:''});
+  const game = prepareMatchGame(t,t.matches[0].id,initial()); game.teams.A.players[0].pts = 12;
+  t.teams[0].players[0].profile.position = 'Point guard';
+  const before = structuredClone(game); const rows = gamePlayers(game, 'current', false, t);
+  assert.equal(rows[0].profile.position, 'Point guard'); assert.equal(rows[0].pts, 12); assert.deepEqual(game, before);
+  assert.equal(gamePlayers(game, 'final', true, t)[0].profile.position, 'Guard');
+  const unrelated = structuredClone(t); unrelated.id = 'another-tournament';
+  assert.equal(gamePlayers(game, 'current', false, unrelated)[0].profile.position, 'Guard');
+});
