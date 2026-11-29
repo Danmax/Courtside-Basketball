@@ -2,9 +2,13 @@
 
 Requires Node.js 22+ and npm. Run `npm install`, `npm run dev`, then open the URL printed by Vite for browser-local storage. `npm test` runs engine, storage and server tests; `npm run build` builds production files. Use the Node server below for shared MySQL storage.
 
-Views: `/` controller, `/?view=tournament` tournament manager, `/?view=players` Player Stats, `/?view=shots` shot tracker, `/?view=players&display=1` player presentation board, `/?view=scoreboard` full-screen display, `/?view=referee` clock controls, `/?view=overlay` transparent lower third. Local storage synchronizes within one origin/browser profile. The MySQL server shares data between authenticated browsers and devices. OBS/PRISM application-specific validation remains outstanding.
+Views: `/?view=home` public landing page, `/` controller, `/?view=tournament` tournament manager, `/?view=players` Player Stats, `/?view=shots` shot tracker, `/?view=players&display=1` player presentation board, `/?view=scoreboard` full-screen display, `/?view=referee` clock controls, `/?view=overlay` transparent lower third. Local storage synchronizes within one origin/browser profile. The MySQL server shares data between authenticated browsers and devices. OBS/PRISM application-specific validation remains outstanding.
 
 This is a reconstructed starter, not an exact migration of the previous HTML or separate pages. Uses a new storage key; existing legacy games are not imported. No external background image is included; breaks use a scoreboard banner. Timing defaults to continuous play after scoring, not a verified league rule set. Engine tests and automated Chrome browser checks cover the workflows below; cross-device and OBS/PRISM validation remain outstanding.
+
+## Public landing page
+
+Open `/?view=home` or choose **Home** in the app navigation. The page introduces scoring, clocks, teams, tournaments, shot charts, displays and reports, with keyboard-accessible sample Game desk / Shot chart / Standings tabs. Sample data is illustrative and never reads or changes saved games. The page does not call the API or require sign-in. **Open game desk** retains the existing controller URL; **Host sign in** opens shared Host Organizer access, and **Try on this device** explicitly selects local mode. The existing `/` controller and display URLs stay unchanged.
 
 ## Shared MySQL storage
 

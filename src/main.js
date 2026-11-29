@@ -2,7 +2,6 @@ import './style.css';
 import './ux.css';
 import { setupAppShell } from './app-shell.js';
 import { initializeAppStorage, showStorageStartupError } from './app-storage.js';
-setupAppShell();
 async function mount() {
 await initializeAppStorage();
 if (new URLSearchParams(location.search).get('view') === 'tournament' || new URLSearchParams(location.search).get('view') === 'organizer') {
@@ -15,4 +14,9 @@ if (new URLSearchParams(location.search).get('view') === 'tournament' || new URL
   await import('./game-desk.js');
 }
 }
-mount().catch(showStorageStartupError);
+if (new URLSearchParams(location.search).get('view') === 'home') {
+  import('./landing.js').then(({ mountLanding }) => mountLanding(document.getElementById('app'))).catch(showStorageStartupError);
+} else {
+  setupAppShell();
+  mount().catch(showStorageStartupError);
+}
