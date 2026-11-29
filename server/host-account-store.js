@@ -22,6 +22,10 @@ export const HOST_ACCOUNT_SCHEMA = [
     bucket_key CHAR(64) PRIMARY KEY, attempts INT UNSIGNED NOT NULL,
     reset_ms BIGINT UNSIGNED NOT NULL, INDEX (reset_ms)
   ) ENGINE=InnoDB`,
+  `CREATE TABLE IF NOT EXISTS courtside_host_pending_verifications (
+    email VARCHAR(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,
+    account_version CHAR(36) NOT NULL
+  ) ENGINE=InnoDB`,
 ];
 
 export function createHostAccountStore(pool) {
@@ -43,8 +47,17 @@ export function createHostAccountStore(pool) {
       if (count > maximum) throw new ApiError(429, 'Too many attempts. Try again later.');
     },
     async account(email) {
-      const [rows] = await pool.execute('SELECT email, password_hash AS passwordHash, version FROM courtside_host_accounts WHERE email = ?', [email]);
-      return rows[0] || null;
+      const [rows] = await pool.execute('SELECT a.email, a.password_hash AS passwordHash, a.version, p.email AS pending FROM courtside_host_accounts a LEFT JOIN courtside_host_pending_verifications p ON p.email = a.email WHERE a.email = ?', [email]);
+      return rows[0] ? { ...rows[0], verified: rows[0].pending === null } : null;
+    },
+    async register(email, passwordHash) {
+      return transaction(async db => {
+        const version = randomUUID();
+        const [result] = await db.execute('INSERT IGNORE INTO courtside_host_accounts (email, password_hash, version) VALUES (?, ?, ?)', [email, passwordHash, version]);
+        if (!result.affectedRows) return false;
+        await db.execute('INSERT INTO courtside_host_pending_verifications (email, account_version) VALUES (?, ?)', [email, version]);
+        return true;
+      });
     },
     async putChallenge(challenge, now) {
       await transaction(async db => {
@@ -55,7 +68,7 @@ export function createHostAccountStore(pool) {
     },
     async deleteChallenge(id) { await pool.execute('DELETE FROM courtside_host_challenges WHERE id = ?', [id]); },
     async challenge(id) {
-      const [rows] = await pool.execute('SELECT email FROM courtside_host_challenges WHERE id = ?', [id]);
+      const [rows] = await pool.execute('SELECT email, purpose FROM courtside_host_challenges WHERE id = ?', [id]);
       return rows[0] || null;
     },
     async complete(id, hash, passwordHash, now) {
@@ -74,20 +87,23 @@ export function createHostAccountStore(pool) {
           [result] = await db.execute('INSERT IGNORE INTO courtside_host_accounts (email, password_hash, version) VALUES (?, ?, ?)', [c.email, passwordHash, version]);
         } else if (c.purpose === 'reset') {
           [result] = await db.execute('UPDATE courtside_host_accounts SET password_hash = ?, version = ? WHERE email = ? AND version = ?', [passwordHash, version, c.email, c.account_version]);
+          if (result.affectedRows) await db.execute('DELETE FROM courtside_host_pending_verifications WHERE email = ?', [c.email]);
+        } else if (c.purpose === 'verify') {
+          [result] = await db.execute('DELETE p FROM courtside_host_pending_verifications p JOIN courtside_host_accounts a ON a.email = p.email AND a.version = p.account_version WHERE p.email = ? AND p.account_version = ?', [c.email, c.account_version]);
         }
         await db.execute('DELETE FROM courtside_host_challenges WHERE email = ?', [c.email]);
-        return result?.affectedRows === 1 ? { email: c.email, version } : null;
+        return result?.affectedRows === 1 ? { email: c.email, version: c.purpose === 'verify' ? c.account_version : version } : null;
       });
     },
     async createSession(account, expires, now) {
       const id = randomUUID();
       await pool.execute('DELETE FROM courtside_host_sessions WHERE expires_ms <= ? LIMIT 100', [now]);
-      const [result] = await pool.execute('INSERT INTO courtside_host_sessions (id, email, account_version, expires_ms) SELECT ?, email, version, ? FROM courtside_host_accounts WHERE email = ? AND version = ?', [id, expires, account.email, account.version]);
+      const [result] = await pool.execute('INSERT INTO courtside_host_sessions (id, email, account_version, expires_ms) SELECT ?, email, version, ? FROM courtside_host_accounts WHERE email = ? AND version = ? AND NOT EXISTS (SELECT 1 FROM courtside_host_pending_verifications p WHERE p.email = courtside_host_accounts.email)', [id, expires, account.email, account.version]);
       if (result.affectedRows !== 1) throw new ApiError(401, 'The account changed. Sign in again.');
       return id;
     },
     async session(id, email, now) {
-      const [rows] = await pool.execute('SELECT s.id FROM courtside_host_sessions s JOIN courtside_host_accounts a ON a.email = s.email AND a.version = s.account_version WHERE s.id = ? AND s.email = ? AND s.expires_ms > ?', [id, email, now]);
+      const [rows] = await pool.execute('SELECT s.id FROM courtside_host_sessions s JOIN courtside_host_accounts a ON a.email = s.email AND a.version = s.account_version WHERE s.id = ? AND s.email = ? AND s.expires_ms > ? AND NOT EXISTS (SELECT 1 FROM courtside_host_pending_verifications p WHERE p.email = a.email)', [id, email, now]);
       return rows.length === 1;
     },
     async revoke(id) { await pool.execute('DELETE FROM courtside_host_sessions WHERE id = ?', [id]); },

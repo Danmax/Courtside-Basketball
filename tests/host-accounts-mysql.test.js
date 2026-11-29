@@ -33,6 +33,26 @@ test('MySQL host accounts persist across handlers, enforce atomic limits, and in
     await assert.rejects(a.login({ email: 'host@example.com', password: 'my first host passphrase' }, 'proxy'), /Incorrect email or password/);
     const next = await b.login({ email: 'host@example.com', password: 'my changed host passphrase' }, 'proxy');
     await a.revoke(next); assert.equal(await b.session(next), false);
+    const registration = await a.register({ email: 'fan@example.com', password: 'abcdefgh' }, 'proxy');
+    assert.equal(registration.registered, true);
+    await second.initialize(); // Pending registrations survive additive initialization.
+    const pending = await b.login({ email: 'fan@example.com', password: 'abcdefgh' }, 'proxy');
+    assert.equal(pending.verificationRequired, true); assert.equal(pending.sid, undefined);
+    const before = await second.hostAccounts.account('fan@example.com');
+    await assert.rejects(second.hostAccounts.createSession(before, clock + 10000, clock), /account changed/i);
+    const duplicates = await Promise.allSettled([a, b].map(auth => auth.register({ email: 'fan@example.com', password: 'replacement' }, 'proxy')));
+    assert.equal(duplicates.filter(r => r.status === 'rejected' && r.reason.status === 409).length, 2);
+    const verification = await b.request({ email: 'fan@example.com', password: 'abcdefgh', purpose: 'verify' }, 'proxy');
+    const verificationCode = code(); clock += 29 * 60000;
+    const verified = await Promise.allSettled([a, b].map(auth => auth.complete({ challengeId: verification.challengeId, code: verificationCode }, 'proxy')));
+    assert.equal(verified.filter(r => r.status === 'fulfilled').length, 1);
+    assert.equal((await second.hostAccounts.account('fan@example.com')).passwordHash, before.passwordHash);
+    const fan = await b.login({ email: 'fan@example.com', password: 'abcdefgh', role: 'operator' }, 'proxy');
+    assert.equal(fan.role, 'viewer'); assert.equal(await a.session(fan), true);
+    await a.register({ email: 'reset@example.com', password: 'abcdefgh' }, 'proxy');
+    const pendingReset = await b.request({ email: 'reset@example.com', purpose: 'reset' }, 'proxy');
+    await a.complete({ challengeId: pendingReset.challengeId, code: code(), password: 'newpassword' }, 'proxy');
+    assert.equal((await b.login({ email: 'reset@example.com', password: 'newpassword' }, 'proxy')).role, 'viewer');
     assert.equal((await first.read()).revision, 0); assert.equal((await first.read()).game, null);
     const nextSetup = await b.request({ email: 'unknown@example.com', purpose: 'setup' }, 'proxy'); assert.ok(nextSetup.challengeId);
   } finally { await first.close(); await second.close(); await admin.execute(`DROP DATABASE ${name}`); await admin.end(); }

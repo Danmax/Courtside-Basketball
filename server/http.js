@@ -33,10 +33,12 @@ export function createAppHandler({ database, config, directory = resolve('dist')
       if (url.pathname.startsWith('/api/')) {
         if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin !== config.origin) throw new ApiError(403, 'This request must come from the app website.');
         if (url.pathname === '/api/config' && req.method === 'GET') return response(res, 200, { storage: 'mysql', authenticated: !!session, role: session?.role || null, emailLogin: emailAuth.enabled, accountLogin: accounts.enabled });
+        if (url.pathname === '/api/accounts/register' && req.method === 'POST') return response(res, 201, await accounts.register(await body(req, 4096), req.socket.remoteAddress || 'local'));
         if (url.pathname === '/api/accounts/request' && req.method === 'POST') return response(res, 200, await accounts.request(await body(req, 4096), req.socket.remoteAddress || 'local'));
         if (url.pathname === '/api/accounts/complete' && req.method === 'POST') return response(res, 200, await accounts.complete(await body(req, 4096), req.socket.remoteAddress || 'local'));
         if (url.pathname === '/api/accounts/login' && req.method === 'POST') {
           const account = await accounts.login(await body(req, 4096), req.socket.remoteAddress || 'local');
+          if (account.verificationRequired) return response(res, 200, account);
           return response(res, 200, { authenticated: true, role: account.role }, { 'Set-Cookie': auth.issue(account.role, account) });
         }
         if (url.pathname === '/api/auth/email/request' && req.method === 'POST') {

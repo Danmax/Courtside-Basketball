@@ -30,7 +30,7 @@ function setupPanel(title, text) {
 }
 async function signIn(config) {
   const signup = params().get('auth') === 'signup';
-  const panel = setupPanel(signup ? 'Create your Courtside account' : 'Connect to Courtside', signup ? 'Verify your email to view player stats and game results. Approved hosts also have editing access.' : readOnlyView() ? 'Sign in to view the game. Display access cannot save changes.' : 'Sign in to view player stats and results. Approved hosts can manage the shared game and tournament.');
+  const panel = setupPanel(signup ? 'Create your Courtside account' : 'Connect to Courtside', signup ? 'Create your account now and verify your email later. Verified users can view player stats and results; approved hosts also have editing access.' : readOnlyView() ? 'Sign in to view the game. Display access cannot save changes.' : 'Sign in to view player stats and results. Approved hosts can manage the shared game and tournament.');
   let emailComplete;
   const emailSignedIn = new Promise(resolve => { emailComplete = resolve; });
   const role = readOnlyView() ? 'viewer' : 'operator';
