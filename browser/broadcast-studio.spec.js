@@ -4,7 +4,7 @@ import { STUDIO_KEY, initialStudio, newGraphic, savePreset, exportStudio } from 
 import { changeState } from '../server/state.js';
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
 async function setup(page, context) {
-  await page.goto('/?view=studio&storage=local'); await expect(page.getByRole('heading', { name: 'Lower thirds studio', exact: true })).toBeVisible();
+  await page.goto('/?view=studio&storage=local'); await expect(page.getByRole('heading', { name: 'Broadcast studio', exact: true })).toBeVisible();
   const output = await context.newPage(); await output.setViewportSize({ width: 1920, height: 1080 }); await output.goto('/?view=lowerthirds&storage=local');
   await expect(output.locator('.broadcast-canvas')).toBeAttached(); return output;
 }
@@ -99,7 +99,7 @@ test('shared studio waits for save acknowledgement, handles failed saves and out
     }
     return reply(200, url.searchParams.has('since') && Number(url.searchParams.get('since')) === state.revision ? { unchanged: true } : { state });
   });
-  await page.goto('/?view=studio&storage=shared'); await expect(page.getByRole('heading', { name: 'Lower thirds studio', exact: true })).toBeVisible();
+  await page.goto('/?view=studio&storage=shared'); await expect(page.getByRole('heading', { name: 'Broadcast studio', exact: true })).toBeVisible();
   const output = await context.newPage(); await output.goto('/?view=lowerthirds&storage=shared'); await expect(output.locator('.broadcast-canvas')).toBeAttached();
   await page.getByLabel('Title / name', { exact: true }).fill('Shared presenter'); await click(page, 'Take live');
   await expect(page.getByRole('status').last()).toContainText('Database unavailable'); await expect(lower(output)).toBeHidden();

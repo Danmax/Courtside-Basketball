@@ -22,9 +22,11 @@ export function mountBroadcastOutput(app) {
 
 export function mountBroadcastStudio(app) {
   document.body.className = 'studio'; document.title = 'Courtside — Lower thirds studio'; document.getElementById('break').hidden = true;
-  const storage = appStorage(); let data = initialStudio(), draft = newGraphic(), selectedBase = null, busy = false, previewLive = false, getImage = () => '', previewStartedAt = null, exportController = null, paletteGeneration = 0;
+  const storage = appStorage(); let data = initialStudio(), draft = newGraphic(), selectedBase = null, busy = false, previewLive = false, getImage = () => '', previewStartedAt = null, previewFraction = .5, exportController = null, paletteGeneration = 0;
   const intro = node('div', '', app, 'page-intro'); const introCopy = node('div', '', intro);
-  node('span', 'BROADCAST CONTROL', introCopy, 'eyebrow'); node('h1', 'Lower thirds studio', introCopy);
+  node('span', 'BROADCAST CONTROL', introCopy, 'eyebrow'); node('h1', 'Broadcast studio', introCopy);
+  node('p', 'Create graphics, preview transitions and control what goes on air.', introCopy, 'studio-intro-copy');
+  document.title = 'Courtside — Broadcast studio';
   const introActions = node('div', '', intro, 'studio-intro-actions');
   const outputUrl = new URL('/?view=lowerthirds', location.href); outputUrl.searchParams.set('storage', typeof storage.save === 'function' ? 'shared' : 'local');
   const output = node('a', 'Open OBS graphics ↗', introActions, 'button-link'); output.href = outputUrl; output.target = '_blank'; output.rel = 'noopener';
@@ -62,7 +64,7 @@ export function mountBroadcastStudio(app) {
     refreshImage(choice.image); await useLogoColor(); updatePreview();
     status.textContent = 'Team logo copied to this draft. Save a preset to reuse it.';
   });
-  action(stingerFields, 'Use logo colors', useLogoColor);
+  const logoColors = action(stingerFields, 'Use logo colors', useLogoColor);
   node('p', 'Upload a league or tournament logo below, or copy an existing team logo. Each saved preset keeps its own logo and colors.', stingerFields, 'studio-help');
   action(sourceRow, 'Use source scores', () => {
     let snapshot;
@@ -84,36 +86,56 @@ export function mountBroadcastStudio(app) {
   });
   action(actions, 'New draft', () => selectDraft(newGraphic(type.value)));
   const previewColumn = node('div', '', layout, 'studio-preview-column'), previewPanel = node('section', '', previewColumn, 'studio-preview-panel');
-  node('h2', 'Preview & output', previewPanel);
+  const previewHeading = node('div', '', previewPanel, 'studio-panel-heading'); node('h2', 'Preview', previewHeading);
+  const previewBadge = node('span', 'DRAFT', previewHeading, 'studio-preview-badge');
   const tabs = node('div', '', previewPanel, 'studio-preview-tabs');
   const draftTab = action(tabs, 'Draft preview', () => { previewLive = false; refreshPreview(); }), liveTab = action(tabs, 'On-air output', () => { previewLive = true; refreshPreview(); });
   const monitor = node('div', '', previewPanel, 'studio-monitor'), canvas = createBroadcastCanvas(monitor, { preview: true });
+  const placeholder = node('div', '', monitor, 'studio-preview-placeholder'); node('strong', 'Your graphic starts here', placeholder); const placeholderHelp = node('span', '', placeholder);
   const stingerTools = node('div', '', previewPanel, 'studio-stinger-tools'), cutPoint = node('p', '', stingerTools, 'studio-cut-point'), stingerActions = node('div', '', stingerTools, 'studio-actions');
   action(stingerActions, 'Replay animation', () => { validateGraphic(readForm()); previewStartedAt = appNow(); previewLive = false; refreshPreview(); });
-  const exportVideo = action(stingerActions, 'Download OBS stinger', async () => {
+  const scrubber = field('Transition preview position', 'input', stingerTools); scrubber.type = 'range'; scrubber.min = 0; scrubber.max = 1000; scrubber.step = 1; scrubber.value = 500;
+  const previewTime = node('output', '', stingerTools, 'studio-preview-time');
+  scrubber.oninput = () => { previewFraction = Number(scrubber.value) / 1000; previewStartedAt = null; previewLive = false; refreshPreview(); };
+  const outputPanel = node('section', '', previewColumn, 'studio-output-panel'); node('h2', 'Output control', outputPanel);
+  const setup = node('details', '', outputPanel, 'studio-setup'); node('summary', 'OBS setup & connection', setup);
+  const exportTools = node('div', '', outputPanel, 'studio-stinger-export'); node('h3', 'OBS transition video', exportTools);
+  node('p', 'Transparent WebM · 720p · 30 fps', exportTools, 'studio-help');
+  const exportActions = node('div', '', exportTools, 'studio-actions');
+  const exportVideo = action(exportActions, 'Download OBS stinger', async () => {
     const graphic = validateGraphic(readForm()); exportController = new AbortController(); const controller = exportController; setBusy();
+    exportProgress.textContent = `Exporting “${graphic.title}” · cut at ${stingerTiming(graphic.durationMs).cutPointMs} ms`;
+    exportMeter.hidden = false; exportMeter.removeAttribute('value');
     try {
       const { exportStinger } = await import('./stinger-export.js');
-      const blob = await exportStinger(graphic, { signal: controller.signal, onProgress: message => { exportProgress.textContent = message; } });
+      const blob = await exportStinger(graphic, { signal: controller.signal, onProgress: (message, percent) => { exportProgress.textContent = `${graphic.title} · ${message}`; if (percent !== undefined) exportMeter.value = percent; } });
       controller.signal.throwIfAborted();
       const filename = `courtside-${graphic.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) || 'logo'}-cut-${stingerTiming(graphic.durationMs).cutPointMs}ms.webm`;
-      download(blob, filename); exportProgress.textContent = `Downloaded. In OBS, use the cut time in the filename (${stingerTiming(graphic.durationMs).cutPointMs} ms).`;
+      download(blob, filename); exportMeter.value = 100; exportProgress.textContent = `Downloaded “${graphic.title}”. OBS cut time: ${stingerTiming(graphic.durationMs).cutPointMs} ms.`;
     } catch (error) { exportProgress.textContent = controller.signal.aborted ? 'Video export cancelled.' : 'Export failed. ' + (error.message || 'Try again in Chrome or Edge.'); }
-    finally { exportController = null; setBusy(); }
+    finally { exportController = null; exportMeter.hidden = true; setBusy(); }
   });
-  const cancelExport = action(stingerActions, 'Cancel export', () => exportController?.abort());
-  const exportProgress = node('p', '', stingerTools, 'studio-export-progress'); exportProgress.setAttribute('role', 'status');
-  node('p', 'Download a silent, transparent 1280 × 720 WebM at 30 fps. Export runs on this device and loads a 31 MB encoder the first time. Chrome or Edge is recommended.', stingerTools, 'studio-help');
-  const notices = node('a', 'Video encoder licenses and source', stingerTools, 'studio-help'); notices.href = '/third-party/ffmpeg.txt'; notices.target = '_blank'; notices.rel = 'noopener';
-  node('p', 'In OBS: Scene Transitions → + → Stinger → select the WebM → Transition Point Type: Time → enter the cut time shown above. Use Preview Transition to check the scene change. Take live plays a browser graphic; OBS uses the downloaded video to switch scenes.', stingerTools, 'studio-help');
-  const liveStatus = node('p', '', previewPanel, 'studio-live-status');
-  const hides = node('div', '', previewPanel, 'studio-actions');
+  exportVideo.setAttribute('aria-label', 'Download OBS stinger');
+  const cancelExport = action(exportActions, 'Cancel export', () => {}); cancelExport.onclick = () => exportController?.abort();
+  const exportMeter = node('progress', '', exportTools, 'studio-export-meter'); exportMeter.max = 100; exportMeter.hidden = true; exportMeter.setAttribute('aria-label', 'Video export progress');
+  const exportProgress = node('p', '', exportTools, 'studio-export-progress'); exportProgress.setAttribute('role', 'status');
+  node('p', 'Export runs on this device and loads a 31 MB encoder the first time. Chrome or Edge is recommended.', setup, 'studio-help');
+  const notices = node('a', 'Video encoder licenses and source', setup, 'studio-help'); notices.href = '/third-party/ffmpeg.txt'; notices.target = '_blank'; notices.rel = 'noopener';
+  node('p', 'For scene changes: Scene Transitions → + → Stinger → select the WebM. Set Transition Point Type to Time and enter the cut time in its filename. Use Preview Transition to check the change. Take live plays a browser graphic.', setup, 'studio-help');
+  const liveStatus = node('div', '', outputPanel, 'studio-live-status'); liveStatus.setAttribute('aria-live', 'polite');
+  const liveLayers = Object.fromEntries([['lower', 'Lower third'], ['ticker', 'Banner'], ['stinger', 'Stinger']].map(([key, label]) => { const chip = node('div', '', liveStatus, 'studio-layer-status'); node('span', label, chip); return [key, { chip, text: node('strong', 'Off air', chip) }]; }));
+  const hides = node('div', '', outputPanel, 'studio-actions');
   action(hides, 'Hide lower third', async () => { await change(current => ({ ...current, live: { ...current.live, lower: null } })); status.textContent = 'Lower third hidden.'; }, 'hide-live');
   action(hides, 'Hide banner', async () => { await change(current => ({ ...current, live: { ...current.live, ticker: null } })); status.textContent = 'Banner hidden.'; }, 'hide-live');
   action(hides, 'Stop stinger', async () => { await change(current => ({ ...current, live: { ...current.live, stinger: null } })); status.textContent = 'Stinger stopped.'; }, 'hide-live');
   action(hides, 'Clear all graphics', async () => { await change(current => ({ ...current, live: initialStudio().live })); status.textContent = 'All graphics are off air.'; }, 'hide-live');
-  const url = field('OBS Browser Source URL', 'input', previewPanel); url.readOnly = true; url.value = outputUrl; url.parentElement.classList.add('studio-output-url');
-  node('p', 'Use a 1920 × 1080 OBS Browser Source. Sign in through OBS Interact for shared data. This source contains graphics only; add the scoreboard as a separate source when needed.', previewPanel, 'studio-help');
+  const url = field('OBS Browser Source URL', 'input', setup); url.readOnly = true; url.value = outputUrl; url.parentElement.classList.add('studio-output-url');
+  action(setup, 'Copy OBS URL', async () => {
+    try { await navigator.clipboard.writeText(String(outputUrl)); status.textContent = 'OBS Browser Source URL copied.'; }
+    catch { url.focus(); url.select(); status.textContent = 'OBS URL selected. Copy it with your browser’s copy command.'; }
+  });
+  node('p', 'Use a 1920 × 1080 OBS Browser Source. Sign in through OBS Interact for shared data. Add the scoreboard as its own source.', setup, 'studio-help');
+  outputPanel.append(setup);
   const library = node('section', '', previewColumn, 'studio-library'); node('h2', 'Saved presets', library);
   const presets = field('Saved graphic', 'select', library), libraryActions = node('div', '', library, 'studio-actions');
   const load = action(libraryActions, 'Load preset', () => { const preset = data.presets.find(preset => preset.id === presets.value); if (!preset) throw new Error('Choose a saved preset.'); selectDraft(preset); });
@@ -144,7 +166,11 @@ export function mountBroadcastStudio(app) {
   function setBusy() {
     for (const input of app.querySelectorAll('button, input:not([readonly]), select, textarea')) input.disabled = busy;
     load.disabled = remove.disabled = busy || !presets.value;
-    exportVideo.disabled = busy || !!exportController; cancelExport.disabled = !exportController;
+    exportVideo.disabled = busy || !!exportController || type.value !== 'stinger'; exportVideo.textContent = exportController ? 'Exporting…' : 'Download OBS stinger';
+    cancelExport.disabled = !exportController; cancelExport.hidden = !exportController;
+    exportTools.hidden = type.value !== 'stinger' && !exportController && !exportProgress.textContent;
+    exportTools.setAttribute('aria-busy', String(!!exportController));
+    scrubber.disabled = busy || previewLive;
   }
   function checkPreset(current) {
     if (selectedBase !== null && JSON.stringify(current.presets.find(preset => preset.id === draft.id)) !== selectedBase) throw new Error('This saved preset changed elsewhere. Reload it before saving your draft over it.');
@@ -164,15 +190,21 @@ export function mountBroadcastStudio(app) {
   function refreshPreview() {
     draftTab.setAttribute('aria-pressed', String(!previewLive)); liveTab.setAttribute('aria-pressed', String(previewLive)); monitor.classList.toggle('live-monitor', previewLive);
     const now = appNow();
-    if (previewLive) canvas.update(data, now);
+    previewBadge.textContent = previewLive ? 'ON-AIR VIEW' : 'DRAFT'; previewBadge.dataset.live = String(previewLive);
+    if (previewLive) { canvas.update(data, now); placeholder.hidden = true; }
     else {
       try {
         const graphic = readForm(), preview = initialStudio(), playing = graphic.type === 'stinger' && previewStartedAt !== null;
-        preview.live[graphicLayer(graphic)] = { id: playing ? `preview-${previewStartedAt}` : 'draft', graphic, startedAt: playing ? previewStartedAt : 0, endsAt: playing ? previewStartedAt + graphic.durationMs : null }; canvas.update(preview, now);
-        if (graphic.type === 'stinger') cutPoint.textContent = `OBS cut time: ${stingerTiming(graphic.durationMs).cutPointMs} ms · Fully covered during the middle 30% of the transition.`;
+        const empty = graphic.type === 'stinger' ? !graphic.image : !graphic.title && !graphic.body && !graphic.image;
+        placeholder.hidden = !empty; placeholderHelp.textContent = graphic.type === 'stinger' ? 'Choose or upload a logo to preview your transition.' : 'Choose a template and add your content.';
+        if (!empty) preview.live[graphicLayer(graphic)] = { id: playing ? `preview-${previewStartedAt}` : 'draft', graphic, startedAt: playing ? previewStartedAt : 0, endsAt: playing ? previewStartedAt + graphic.durationMs : null, previewAtMs: graphic.durationMs * previewFraction };
+        canvas.update(preview, now);
+        if (graphic.type === 'stinger') { cutPoint.textContent = `OBS cut time: ${stingerTiming(graphic.durationMs).cutPointMs} ms`; refreshScrubber(graphic, now); }
       } catch { /* Keep the preceding preview while an image is being prepared. */ }
     }
     refreshLiveStatus(now);
+    scrubber.parentElement.hidden = previewTime.hidden = previewLive;
+    scrubber.disabled = busy || previewLive;
   }
   function refreshLibrary() {
     const selected = presets.value; presets.replaceChildren(); node('option', 'Choose a saved preset', presets).value = '';
@@ -206,15 +238,26 @@ export function mountBroadcastStudio(app) {
     if (palette) { accent.value = '#' + palette.brand.map(channel => channel.toString(16).padStart(2, '0')).join(''); updatePreview(); }
   }
   function refreshLiveStatus(now) {
-    const lower = activeCue(data.live.lower, now), ticker = activeCue(data.live.ticker, now), stinger = data.live.stinger;
-    liveStatus.textContent = `Lower third: ${lower ? lower.graphic.title : 'Off air'} · Banner: ${ticker ? ticker.graphic.title : 'Off air'} · Stinger: ${stinger && now < stinger.startedAt ? 'Queued' : activeCue(stinger, now) ? stinger.graphic.title : 'Off air'}`;
+    for (const [key, target] of Object.entries(liveLayers)) {
+      const cue = data.live[key], live = activeCue(cue, now), queued = cue && now < cue.startedAt;
+      const text = queued ? 'Queued · ' + cue.graphic.title : live ? live.graphic.title : 'Off air';
+      if (target.text.textContent !== text) { target.text.textContent = text; target.text.title = text; target.chip.dataset.state = queued ? 'queued' : live ? 'live' : 'idle'; }
+    }
+  }
+  function refreshScrubber(graphic, now) {
+    const elapsed = previewStartedAt === null ? graphic.durationMs * previewFraction : Math.max(0, Math.min(graphic.durationMs, now - previewStartedAt));
+    scrubber.value = graphic.durationMs ? Math.round(elapsed / graphic.durationMs * 1000) : 0;
+    const text = `${(elapsed / 1000).toFixed(2)}s / ${(graphic.durationMs / 1000).toFixed(2)}s`;
+    if (previewTime.textContent !== text) previewTime.textContent = text;
+    scrubber.setAttribute('aria-valuetext', text);
   }
   function selectDraft(graphic) {
-    paletteGeneration++; previewStartedAt = null;
+    paletteGeneration++; previewStartedAt = null; previewFraction = .5;
     draft = { ...newGraphic(graphic.type, graphic.id), ...structuredClone(graphic) }; const scores = draft.recap || newGraphic().recap;
     selectedBase = data.presets.some(preset => preset.id === draft.id) ? JSON.stringify(data.presets.find(preset => preset.id === draft.id)) : null;
     type.value = draft.type; title.value = draft.title; subtitle.value = draft.subtitle; body.value = draft.body; accent.value = draft.accent; duration.value = draft.durationMs / 1000;
     const isStinger = draft.type === 'stinger'; stingerFields.hidden = stingerTools.hidden = !isStinger;
+    if (isStinger) stingerFields.insertBefore(imageArea, logoColors); else form.insertBefore(imageArea, pair);
     editorHelp.textContent = isStinger ? 'Preview the animation or download an OBS transition. Take live queues a full-screen browser cue with a 2 second lead. Stingers end automatically; Stop stinger clears one early.' : 'Edit and preview first. Take live publishes a snapshot. Use 0 seconds to hold a graphic until you hide it. A scrolling banner can run beside another graphic. Keep copy short; the preview shows the on-air line limits.';
     logoSource.value = draft.stinger?.source || 'league'; stingerStyle.value = draft.stinger?.style || 'sweep'; teamRow.hidden = logoSource.value !== 'team';
     duration.parentElement.querySelector('span').textContent = isStinger ? 'Stinger duration (seconds)' : 'Display time (seconds; 0 = hold)';
@@ -239,6 +282,6 @@ export function mountBroadcastStudio(app) {
     catch (error) { status.textContent = error.message; }
   });
   try { data = readStudio(storage); } catch (error) { status.textContent = error.message; }
-  refreshLibrary(); selectDraft(draft);
-  setInterval(() => { canvas.tick(appNow()); refreshLiveStatus(appNow()); }, 250);
+  refreshLibrary(); selectDraft(new URLSearchParams(location.search).get('template') === 'stinger' ? newGraphic('stinger') : draft);
+  setInterval(() => { const now = appNow(); canvas.tick(now); refreshLiveStatus(now); if (!previewLive && type.value === 'stinger' && previewStartedAt !== null) refreshScrubber({ durationMs: Number(duration.value) * 1000 }, now); }, 250);
 }

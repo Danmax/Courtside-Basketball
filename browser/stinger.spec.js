@@ -7,7 +7,7 @@ async function logo(page) {
   return page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 128; const ctx = c.getContext('2d'); ctx.fillStyle = '#cb263f'; ctx.beginPath(); ctx.arc(64, 64, 60, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'white'; ctx.font = 'bold 82px Arial'; ctx.textAlign = 'center'; ctx.fillText('C', 64, 92); return c.toDataURL('image/png'); });
 }
 async function setup(page) {
-  await page.goto('/?view=studio&storage=local'); await expect(page.getByRole('heading', { name: 'Lower thirds studio', exact: true })).toBeVisible();
+  await page.goto('/?view=studio&storage=local'); await expect(page.getByRole('heading', { name: 'Broadcast studio', exact: true })).toBeVisible();
   await page.getByLabel('Template', { exact: true }).selectOption('stinger');
   await page.getByLabel('Title / name', { exact: true }).fill('Courtside Finals');
 }
@@ -31,6 +31,7 @@ for (const source of ['league', 'tournament']) test(`${source} logo stingers pre
   await click(page, 'Draft preview'); await expect(layer(page)).toBeHidden(); // replay is one-shot, editing restores the still.
   await page.getByLabel('Title / name', { exact: true }).fill('Edited draft'); await expect(layer(page)).toBeVisible();
   if (source === 'league') {
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: '/private/tmp/courtside-stinger-studio.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     await page.screenshot({ path: '/private/tmp/courtside-stinger-phone.png', fullPage: true });
@@ -72,6 +73,7 @@ test('missing logos and invalid timings are rejected; stopping a stinger leaves 
 test('transparent WebM export has the expected duration, cut time and fully opaque midpoint', async ({ page }) => {
   test.setTimeout(180000); await setup(page); await upload(page); await page.getByLabel('Stinger duration (seconds)', { exact: true }).fill('1.5');
   const before = await page.evaluate(key => localStorage.getItem(key), STUDIO_KEY);
+  await page.evaluate(() => { window.pngFrames = 0; const original = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function(...args) { window.pngFrames++; return original.apply(this, args); }; });
   const downloading = page.waitForEvent('download', { timeout: 150000 }); await click(page, 'Download OBS stinger');
   const file = await downloading; expect(file.suggestedFilename()).toContain('cut-750ms.webm'); await file.saveAs('/private/tmp/courtside-stinger-test.webm');
   await expect(page.locator('.studio-export-progress')).toContainText('Downloaded');
@@ -92,6 +94,7 @@ test('transparent WebM export has the expected duration, cut time and fully opaq
   expect(frames.duration).toBeCloseTo(1.5, 1); expect(frames.width).toBe(1280); expect(frames.height).toBe(720);
   expect(frames.alphas).toEqual([[0, 0, 0, 0, 0], [255, 255, 255, 255, 255], [0, 0, 0, 0, 0]]);
   expect(await page.evaluate(key => localStorage.getItem(key), STUDIO_KEY)).toBe(before);
+  expect(await page.evaluate(() => window.pngFrames)).toBeLessThan(40);
 });
 
 test('video encoding loads only on export, cancellation restores controls and preserves saved data', async ({ page }) => {
@@ -100,10 +103,80 @@ test('video encoding loads only on export, cancellation restores controls and pr
   await setup(page); await upload(page); expect(requested).toBe(false);
   const before = await page.evaluate(key => localStorage.getItem(key), STUDIO_KEY);
   await click(page, 'Download OBS stinger'); await expect.poll(() => requested).toBe(true);
+  await expect(page.getByRole('progressbar', { name: 'Video export progress' })).toBeVisible();
+  await page.getByLabel('Template', { exact: true }).selectOption('presenter');
+  await expect(page.getByRole('button', { name: 'Cancel export', exact: true })).toBeVisible();
   await click(page, 'Cancel export'); await expect(page.locator('.studio-export-progress')).toContainText('cancelled');
-  await pending.abort(); await expect(page.getByRole('button', { name: 'Download OBS stinger', exact: true })).toBeEnabled();
+  await pending.abort(); await expect(page.getByRole('button', { name: 'Download OBS stinger', exact: true })).toBeDisabled();
+  await expect(page.getByRole('progressbar', { name: 'Video export progress' })).toBeHidden();
   expect(await page.evaluate(key => localStorage.getItem(key), STUDIO_KEY)).toBe(before);
+  await page.getByLabel('Title / name', { exact: true }).fill('Presenter after cancellation');
   await click(page, 'Save preset'); await expect(page.locator('.studio-notice')).toContainText('Preset saved');
+});
+
+test('timeline scrubbing inspects transparent and covered frames without saving or publishing', async ({ page }) => {
+  await page.goto('/?view=studio&storage=local&template=stinger'); await expect(page.getByLabel('Template', { exact: true })).toHaveValue('stinger');
+  await page.getByLabel('Title / name', { exact: true }).fill('Timeline preview'); await upload(page);
+  const slider = page.getByRole('slider', { name: 'Transition preview position', exact: true });
+  const alpha = () => layer(page).evaluate(c => c.getContext('2d').getImageData(0, 0, 1, 1).data[3]);
+  await expect.poll(alpha).toBe(255); await slider.press('Home'); await expect.poll(alpha).toBe(0);
+  await expect(slider).toHaveAttribute('aria-valuetext', '0.00s / 2.40s');
+  await slider.press('End'); await expect.poll(alpha).toBe(0); await expect(slider).toHaveAttribute('aria-valuetext', '2.40s / 2.40s');
+  await slider.evaluate(el => { el.value = 500; el.dispatchEvent(new Event('input', { bubbles: true })); }); await expect.poll(alpha).toBe(255);
+  expect(await page.evaluate(key => localStorage.getItem(key), STUDIO_KEY)).toBe(null);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const preview = await page.locator('.studio-preview-panel').boundingBox(), editor = await page.locator('.studio-editor').boundingBox(), output = await page.locator('.studio-output-panel').boundingBox();
+  expect(preview.height).toBeLessThan(520); expect(editor.y).toBeLessThan(output.y);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: '/private/tmp/courtside-polish-phone.png', fullPage: true });
+});
+
+test('queued stingers preload and reduced motion displays once without continuous repainting', async ({ page, context }) => {
+  await setup(page); await upload(page);
+  const output = await context.newPage(); await output.emulateMedia({ reducedMotion: 'reduce' });
+  await output.addInitScript(() => {
+    window.stingerPaints = 0;
+    const original = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function(...args) { if (this.canvas.classList.contains('broadcast-stinger')) window.stingerPaints++; return original.apply(this, args); };
+  });
+  await output.goto('/?view=lowerthirds&storage=local'); await expect(layer(output)).toBeAttached();
+  await click(page, 'Take live'); await expect(layer(output)).toBeVisible({ timeout: 4000 });
+  const alpha = () => layer(output).evaluate(c => c.getContext('2d').getImageData(0, 0, 1, 1).data[3]);
+  await expect.poll(alpha).toBe(255);
+  const paints = await output.evaluate(() => window.stingerPaints); expect(paints).toBe(1);
+  await expect(layer(output)).toBeHidden({ timeout: 5000 }); expect(await output.evaluate(() => window.stingerPaints)).toBe(paints);
+});
+
+test('renderer reuses artwork across frames and updates it when text, color or resolution changes', async ({ page }) => {
+  await setup(page); const image = await logo(page);
+  const result = await page.evaluate(async image => {
+    const { prepareStinger, drawStinger } = await import('/src/stinger-renderer.js'), { newGraphic } = await import('/src/broadcast-studio.js');
+    const graphic = { ...newGraphic('stinger'), title: 'Courtside', subtitle: 'Finals', image }, prepared = await prepareStinger(graphic);
+    let measurements = 0; const original = CanvasRenderingContext2D.prototype.measureText;
+    CanvasRenderingContext2D.prototype.measureText = function(...args) { measurements++; return original.apply(this, args); };
+    try {
+      const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
+      for (let frame = 0; frame < 120; frame++) drawStinger(c, graphic, frame * 20, prepared);
+      const cached = measurements;
+      drawStinger(c, graphic, 1200, prepared); const before = [...c.getContext('2d').getImageData(0, 0, 1, 1).data];
+      graphic.title = 'Changed title'; graphic.accent = '#ff0000'; drawStinger(c, graphic, 1200, prepared);
+      const after = [...c.getContext('2d').getImageData(0, 0, 1, 1).data];
+      c.width = 640; c.height = 360; drawStinger(c, graphic, 1200, prepared);
+      return { cached, total: measurements, before, after, resizedAlpha: c.getContext('2d').getImageData(639, 359, 1, 1).data[3], sameLogo: (await prepareStinger(graphic)).image === prepared.image };
+    } finally { CanvasRenderingContext2D.prototype.measureText = original; }
+  }, image);
+  expect(result.cached).toBe(2); expect(result.total).toBe(6); expect(result.after).not.toEqual(result.before); expect(result.resizedAlpha).toBe(255); expect(result.sameLogo).toBe(true);
+});
+
+test('OBS setup stays collapsed until needed and copying the URL has a permission fallback', async ({ page }) => {
+  await setup(page); await expect(page.getByLabel('OBS Browser Source URL', { exact: true })).toBeHidden();
+  await page.getByText('OBS setup & connection', { exact: true }).click();
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('Denied'); } } }));
+  await click(page, 'Copy OBS URL'); await expect(page.locator('.studio-notice')).toContainText('OBS URL selected');
+  await expect(page.getByLabel('OBS Browser Source URL', { exact: true })).toBeFocused();
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async value => { window.copiedObsUrl = value; } } }));
+  await click(page, 'Copy OBS URL'); expect(await page.evaluate(() => window.copiedObsUrl)).toContain('view=lowerthirds&storage=local');
 });
 
 test('late joining shared output uses the cue timestamp and viewer graphics never write', async ({ page }) => {
