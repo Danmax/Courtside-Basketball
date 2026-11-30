@@ -1,47 +1,47 @@
 .overlay .broadcast-spotlight {
   --spotlight-accent: var(--a);
-  position: absolute; bottom: calc(100% + 18px); left: 0;
-  width: min(820px, 100%); min-height: 174px;
-  display: grid; grid-template-columns: 150px minmax(0, 1fr) auto;
-  align-items: center; gap: 26px; padding: 18px 28px 18px 18px;
-  color: #f5f7fb; background: linear-gradient(115deg, #0c1522 0%, #121c2d 62%, #192638 100%);
-  border: 1px solid #ffffff21; border-left: 5px solid var(--spotlight-accent); border-radius: 8px;
-  box-shadow: 0 12px 36px #0007; overflow: hidden; pointer-events: none;
+  position: absolute; bottom: calc(100% + 12px); left: 0;
+  width: min(600px, 100%); min-height: 112px;
+  display: grid; grid-template-columns: 80px minmax(0, 1fr) auto;
+  align-items: center; gap: 14px; padding: 10px 16px 10px 10px;
+  color: #f5f7fb; background: linear-gradient(115deg, rgb(12 21 34 / 74%) 0%, rgb(18 28 45 / 68%) 62%, rgb(25 38 56 / 74%) 100%);
+  border: 1px solid #ffffff21; border-left: 3px solid var(--spotlight-accent); border-radius: 6px;
+  box-shadow: 0 6px 20px #0004; overflow: hidden; pointer-events: none;
   transform-origin: bottom left; isolation: isolate;
 }
 .overlay .broadcast-spotlight[hidden] { display: none; }
 .overlay .broadcast-spotlight[data-team=B] { --spotlight-accent: var(--b); }
 .overlay .broadcast-spotlight[data-phase=show] { animation: spotlight-in 480ms cubic-bezier(.16, 1, .3, 1) both; }
 .overlay .broadcast-spotlight[data-phase=exit] { animation: spotlight-out 320ms ease-in both; }
-.spotlight-portrait { align-self: stretch; position: relative; min-height: 136px; overflow: hidden; border-radius: 5px; background: linear-gradient(145deg, #ffffff16, #ffffff04); display: grid; place-items: center; }
+.spotlight-portrait { align-self: stretch; position: relative; min-height: 88px; overflow: hidden; border-radius: 5px; background: linear-gradient(145deg, #ffffff16, #ffffff04); display: grid; place-items: center; }
 .spotlight-portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
-.spotlight-fallback { font-size: 54px; font-weight: 850; color: var(--spotlight-accent); letter-spacing: -3px; }
-.spotlight-eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 10px; letter-spacing: 1.5px; color: var(--spotlight-accent); font-weight: 750; }
-.spotlight-basket { padding: 4px 7px; border: 1px solid currentColor; border-radius: 3px; font-size: 11px; letter-spacing: .5px; white-space: nowrap; }
-.overlay .spotlight-name { margin: 9px 0 5px; font-size: 30px; line-height: 1.1; font-weight: 850; overflow-wrap: anywhere; letter-spacing: -.8px; }
-.spotlight-team { margin: 0; color: #b1bfd2; font-size: 13px; overflow-wrap: anywhere; }
-.spotlight-stats { display: flex; gap: 22px; margin: 0; align-self: center; }
-.spotlight-stats div { display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; min-width: 42px; }
-.spotlight-stats dt { font-size: 10px; font-weight: 750; letter-spacing: 1.5px; color: #a9b8cb; }
-.spotlight-stats dd { margin: 0; font-size: 40px; line-height: 1.2; font-weight: 850; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+.spotlight-fallback { font-size: 34px; font-weight: 850; color: var(--spotlight-accent); letter-spacing: -1px; }
+.spotlight-eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: 8px; letter-spacing: 1px; color: var(--spotlight-accent); font-weight: 750; }
+.spotlight-basket { padding: 2px 5px; border: 1px solid currentColor; border-radius: 3px; font-size: 9px; letter-spacing: .4px; white-space: nowrap; }
+.overlay .spotlight-name { margin: 6px 0 3px; font-size: 22px; line-height: 1.1; font-weight: 850; overflow-wrap: anywhere; letter-spacing: -.8px; }
+.spotlight-team { margin: 0; color: #b1bfd2; font-size: 11px; overflow-wrap: anywhere; }
+.spotlight-stats { display: flex; gap: 14px; margin: 0; align-self: center; }
+.spotlight-stats div { display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; min-width: 30px; }
+.spotlight-stats dt { font-size: 8px; font-weight: 750; letter-spacing: 1px; color: #a9b8cb; }
+.spotlight-stats dd { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 850; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
 .spotlight-stats div:first-child dd { color: var(--spotlight-accent); }
-.spotlight-progress { position: absolute; bottom: 0; left: 0; height: 3px; width: 100%; background: var(--spotlight-accent); transform-origin: left; }
+.spotlight-progress { position: absolute; bottom: 0; left: 0; height: 2px; width: 100%; background: var(--spotlight-accent); transform-origin: left; }
 [data-phase=show] .spotlight-progress { animation: spotlight-progress 6s linear both; }
 @keyframes spotlight-in { from { opacity: 0; transform: translateY(24px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes spotlight-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(14px); } }
 @keyframes spotlight-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media(max-width:760px) {
-  .overlay .broadcast-spotlight { width: min(580px,100%); grid-template-columns: 80px minmax(0,1fr); gap: 12px; padding: 12px; min-height: 148px; bottom: calc(100% + 12px); }
-  .spotlight-portrait { min-height: 80px; grid-row: 1/3; }
-  .overlay .spotlight-name { font-size: 21px; margin: 5px 0; }
+  .overlay .broadcast-spotlight { width: min(460px,100%); grid-template-columns: 60px minmax(0,1fr); gap: 8px 10px; padding: 8px; min-height: 104px; bottom: calc(100% + 10px); }
+  .spotlight-portrait { min-height: 72px; grid-row: 1/3; }
+  .overlay .spotlight-name { font-size: 18px; margin: 4px 0; }
   .spotlight-eyebrow { font-size: 8px; letter-spacing: .6px; gap: 5px; }
   .spotlight-basket { font-size: 9px; padding: 2px 4px; }
   .spotlight-team { font-size: 11px; }
-  .spotlight-stats { grid-column: 2; gap: 24px; }
+  .spotlight-stats { grid-column: 2; gap: 20px; }
   .spotlight-stats div { align-items: flex-start; min-width: 28px; }
-  .spotlight-stats dd { font-size: 25px; }
+  .spotlight-stats dd { font-size: 22px; }
   .spotlight-stats dt { font-size: 8px; }
-  .spotlight-fallback { font-size: 34px; letter-spacing: -1px; }
+  .spotlight-fallback { font-size: 28px; letter-spacing: -1px; }
 }
 @media(prefers-reduced-motion:reduce) {
   .overlay .broadcast-spotlight[data-phase] { animation: none; }
