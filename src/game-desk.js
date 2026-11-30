@@ -15,6 +15,8 @@ import { renderTeams } from './teams-view.js';
 import { boxScore, renderReports, csvReport } from './reports.js';
 import { createLiveToolbar, clockActionLabel } from './live-toolbar.js';
 import { createBroadcastSpotlight } from './broadcast-spotlight.js';
+import { createTeamPaletteTheme } from './team-palette-theme.js';
+import { displayTeamLogo } from './profiles.js';
 
 const storage = appStorage();
 const $ = id => document.getElementById(id);
@@ -102,6 +104,7 @@ for (const k of ['A', 'clock', 'B']) {
   }
 }
 // Break presentation stays in the scoreboard flow; officials keep their controls.
+const teamTheme = createTeamPaletteTheme(app, { A: $('AValue').parentElement, B: $('BValue').parentElement });
 board.after($('break'));
 const breakControls = node('div', '', app, 'break-controls');
 breakControls.hidden = true;
@@ -127,15 +130,20 @@ controls.id = 'clock-tools'; controls.tabIndex = -1;
 controls.hidden = detail.hidden = readonly;
 const broadcastDetail = node('section', '', app, 'broadcast-detail');
 broadcastDetail.hidden = view !== 'scoreboard';
-let spotlightDirectoryRaw, spotlightDirectory;
+let spotlightDirectoryRaw, spotlightDirectory, brandingDirectory = null;
+function currentDirectory() {
+  const raw = storage.getItem(TOURNAMENT_KEY);
+  if (raw !== spotlightDirectoryRaw) { spotlightDirectory = readTournament(storage); spotlightDirectoryRaw = raw; }
+  return spotlightDirectory;
+}
+function refreshBrandingDirectory() {
+  try { brandingDirectory = s.matchLink ? currentDirectory() : null; } catch { brandingDirectory = null; }
+}
+refreshBrandingDirectory();
 const playerSpotlight = view === 'overlay' ? createBroadcastSpotlight(app, s, {
   mode: new URLSearchParams(location.search).get('highlights') || 'all',
   scoreTargets: { A: $('AValue'), B: $('BValue') },
-  readDirectory: () => {
-    const raw = storage.getItem(TOURNAMENT_KEY);
-    if (raw !== spotlightDirectoryRaw) { spotlightDirectory = readTournament(storage); spotlightDirectoryRaw = raw; }
-    return spotlightDirectory;
-  },
+  readDirectory: currentDirectory,
 }) : null;
 
 // Dialogs live outside the controls so synchronization cannot discard an open form.
@@ -386,6 +394,8 @@ function render(full = false) {
   liveToolbar?.render(display);
   for (const k of ['A', 'B']) {
     const t = display.teams[k];
+    t.logo = displayTeamLogo(display, k, brandingDirectory);
+    teamTheme.update(k, t.logo || '');
     $(k + 'Title').textContent = t.name;
     const badge = $(k + 'Badge');
     if (t.logo) {
@@ -461,10 +471,11 @@ window.addEventListener('hashchange', () => {
   if (!readonly && view !== 'referee' && ['live', 'roster', 'reports', 'journal'].includes(tab) && tab !== workspace) { workspace = tab; render(true); }
 });
 window.addEventListener('storage', e => {
-  if (e.key === TOURNAMENT_KEY && playerSpotlight) { playerSpotlight.update(s); return; }
+  if (e.key === TOURNAMENT_KEY) { refreshBrandingDirectory(); playerSpotlight?.update(s); render(readonly); return; }
   if (e.key === KEY || e.key === null) {
     try {
       s = load();
+      refreshBrandingDirectory();
       playerSpotlight?.update(s);
       if (storageReadFailure) { storageReadFailure = false; storageError = ''; setFeedback(''); }
       render(!document.activeElement.matches('input'));

@@ -138,6 +138,14 @@ Timeout and halftime countdowns appear in a banner below the full-screen scorebo
 
 The full-screen scoreboard includes read-only on-court stat tables; the broadcast overlay is a compact transparent score ribbon. Team badges use name initials, without requiring uploaded graphics. Both display layouts are checked at 1920×1080 in Chrome; OBS/PRISM backend integration is still outstanding.
 
+## Team logo colors and scoreboard contrast
+
+The Game desk, full-screen scoreboard and OBS overlay automatically derive each team's palette from its logo. Upload a logo in **Host Organizer → Teams → Add/Edit team**. For a linked current match, the display follows the latest logo for the matching tournament/team IDs without rewriting the saved game or archived box scores. Unlinked games use their existing game-snapshot logo; team names alone are never used to match logos. Missing, fully transparent or unreadable logos keep the original home/away colors.
+
+A small canvas sample finds a dominant visible color, favoring colored artwork over transparent margins or white padding. The scoreboard uses a darker tint for its background and a lighter team accent for borders, possession indicators and broadcast stats. White or dark logo backings are chosen to keep monochrome marks visible. Each logo is analyzed asynchronously and cached; clock ticks do not repeatedly decode it, and an older image load cannot replace a newer theme.
+
+Generated score text is checked at **7:1 or higher** against the team gradient backgrounds. Names, metadata and accent text target **4.5:1 or higher** using the [W3C contrast calculation](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). OBS player-card accents are separately adjusted for the lightest possible (white) video frame behind the existing semi-transparent card; its text stays opaque. The central clock remains neutral. Colors are presentation-only: no game rules, stored statistics or storage formats change.
+
 ## OBS player scoring highlights
 
 Use `https://courtside.frowear.com/?view=overlay&storage=shared` as an OBS Browser Source. Match the source dimensions to your canvas (1920×1080 or 1280×720); the background remains transparent. Use OBS **Interact** to sign in with viewer access when needed. For same-browser device-only games, use `/?view=overlay&storage=local`; OBS uses its own browser profile, so browser-local games are not shared with an external controller. Shared storage is the cross-device option.

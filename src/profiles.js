@@ -1,5 +1,12 @@
 // Shared validation for browser imports and server saves; no DOM or storage.
 export const MAX_IMAGE_CHARS = 48000;
+// Resolve display branding by stable tournament/team identity; never rewrite snapshots.
+export function displayTeamLogo(game, teamId, directory = null) {
+  const link = game.matchLink;
+  const team = link && directory?.id === link.tournamentId
+    ? directory.teams.find(team => team.id === link[teamId === 'A' ? 'homeId' : 'awayId']) : null;
+  return team?.logo ?? game.teams[teamId]?.logo ?? '';
+}
 export function validateImage(value) {
   if (value === '') return value;
   if (typeof value !== 'string' || value.length > MAX_IMAGE_CHARS || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) throw new Error('Use a PNG, JPEG or WebP image smaller than 36 KB after resizing.');
