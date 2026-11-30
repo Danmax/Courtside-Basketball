@@ -163,3 +163,27 @@
 .stats-profile-summary{display:block;color:var(--muted);font-size:11px;font-weight:400;margin-top:5px;white-space:normal}
 .player-profile-details{display:flex;flex-wrap:wrap;gap:12px 24px;margin:16px 0}.player-profile-details div{min-width:90px}.player-profile-details dt{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}.player-profile-details dd{margin:4px 0 0;font-size:14px;overflow-wrap:anywhere}
 .player-team-cell .team-logo{width:24px;height:24px;vertical-align:middle;margin-right:6px}.stats-player-name .profile-photo{width:32px;height:32px}
+
+/* Compact shell: connection controls belong to the header. */
+.app-header{height:auto;min-height:64px;gap:4px 12px;padding-top:8px;padding-bottom:6px}
+.app-header .brand{font-size:17px}.app-header .brand-sub{display:none}
+.app-header .primary-nav a{min-height:36px;padding:8px 10px;font-size:12px}
+.header-tools{display:flex;align-items:center;gap:6px;grid-column:3;grid-row:1}
+.header-tools>button{width:36px;height:36px;min-height:36px;padding:0;font-size:23px;line-height:1}
+.header-tools .display-menu>summary{min-height:36px;padding:8px 10px;font-size:12px}
+.header-connection{grid-column:1/-1;min-width:0}
+.header-connection:empty{display:none}
+.header-connection .database-status{max-width:none;margin:0;padding:2px 0;justify-content:flex-end;gap:10px;font-size:10px;flex-wrap:wrap}
+.header-connection .database-status button,.header-connection .database-status a{font-size:10px;min-height:26px;padding:3px 7px}
+.header-pin{display:none}
+@media(max-width:760px){
+ .app-header{grid-template-columns:minmax(0,1fr) auto;padding:8px 16px 4px;gap:3px 8px}
+ .header-tools{grid-column:2}.header-pin{display:block}
+ .header-pin[aria-pressed=true]{color:var(--orange);border-color:var(--orange)}
+ .app-header .primary-nav{grid-row:2;padding:2px 0;gap:2px}
+ .app-header .primary-nav a{min-height:34px;padding:7px 9px;font-size:11px}
+ .header-connection{grid-row:3}.header-connection .database-status{justify-content:flex-start;gap:7px}
+ .app-header.is-pinned{position:sticky;top:0;z-index:60;background:#151b23;box-shadow:0 4px 16px #0005}
+ .toolbar-pinned .live-toolbar{top:calc(var(--header-height,120px) + 6px)}
+ .toolbar-pinned #app{scroll-margin-top:var(--header-height,120px)}
+}

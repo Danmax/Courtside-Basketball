@@ -88,3 +88,22 @@ test('controller confirmations fade without moving controls and errors remain vi
   await page.getByText('Game settings & reset', { exact: true }).click(); const halftime = page.getByLabel('Halftime minutes', { exact: true }); await halftime.fill('15.5'); await halftime.press('Tab');
   await expect(notice).toContainText('Change unavailable'); await page.clock.fastForward(5000); await expect(notice).toBeVisible(); expect(await raw(page)).toBe(before);
 });
+
+test('header holds connection controls and fullscreen follows browser state', async ({ page }) => {
+  await page.goto('/?view=studio&storage=local');
+  await expect(page.locator('.app-header .database-status')).toContainText('This device only');
+  await click(page, 'Enter fullscreen'); await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await click(page, 'Exit fullscreen'); await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+});
+
+test('mobile toolbar pin persists and clock controls stay below the pinned header', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await seed(page, '/?storage=local'); const before = await raw(page);
+  await click(page, 'Pin toolbar'); await expect(page.getByRole('button', { name: 'Unpin toolbar', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => window.scrollTo(0, 750));
+  const header = await page.locator('.app-header').boundingBox(), toolbar = await page.locator('.live-toolbar').boundingBox();
+  expect(header.y).toBe(0); expect(toolbar.y).toBeGreaterThanOrEqual(header.height); expect(await raw(page)).toBe(before);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.reload(); await expect(page.getByRole('button', { name: 'Unpin toolbar', exact: true })).toBeVisible();
+  await page.screenshot({ path: '/private/tmp/courtside-header-phone.png', fullPage: false });
+  await click(page, 'Unpin toolbar'); await expect(page.getByRole('button', { name: 'Pin toolbar', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});

@@ -122,7 +122,7 @@ export async function initializeAppStorage() {
       }
     };
     localDisplays(); new MutationObserver(localDisplays).observe(document.body, { childList: true, subtree: true });
-    const banner = node('div', '', document.body, 'database-status'); banner.dataset.phase = 'local'; node('span', 'This device only · Shared data is not in use', banner); localLink('Open shared data', banner, true); document.getElementById('app').before(banner); return;
+    const banner = node('div', '', document.body, 'database-status'); banner.dataset.phase = 'local'; node('span', 'This device only · Shared data is not in use', banner); localLink('Open shared data', banner, true); (document.querySelector('.header-connection') || document.body).append(banner); return;
   }
   const response = await fetch('/api/config', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
   if (response.status === 404 || (response.ok && !response.headers.get('content-type')?.includes('application/json'))) {
@@ -145,7 +145,7 @@ export async function initializeAppStorage() {
   }
   const started = Date.now(), result = await request('/api/state');
   const connectedText = config.role === 'viewer' ? 'Shared database · View-only access' : 'Shared database · Connected';
-  const banner = node('div', '', document.body, 'database-status'), label = node('span', connectedText, banner); document.getElementById('app').before(banner);
+  const banner = node('div', '', document.body, 'database-status'), label = node('span', connectedText, banner); (document.querySelector('.header-connection') || document.body).append(banner);
   const storage = new SharedStorage({ state: result.state, request, readOnly: readOnlyView() || config.role === 'viewer', notify: () => window.dispatchEvent(new StorageEvent('storage', { key: null })), status: phase => {
     banner.dataset.phase = phase; label.textContent = phase === 'saving' ? 'Shared database · Saving…' : phase === 'offline' ? 'Shared database · Connection interrupted; review before retrying' : connectedText;
   } });

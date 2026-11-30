@@ -327,3 +327,9 @@ Player profiles support position, height in centimeters, hometown, biography and
 Height entry accepts feet and inches (`6'2"`, also `6 ft 2 in`) or centimeters (`188 cm` or `188`). Heights are stored in whole centimeters and displayed in both units; unchanged fields retain their original stored precision. Position uses a basketball-position dropdown. Existing custom position values are retained as choices when editing older profiles.
 
 Player Stats shows profile photos, positions and heights in the comparison list, and labelled position/height/hometown details plus biography in the spotlight. Search includes position and hometown. Current games use the latest organizer profiles only for players linked by tournament/team/player IDs; saved match views retain their recorded profiles. Tournament totals use directory profiles where available. Team logos accompany team names. All enrichment is read-only and leaves game scores, eligibility and roster snapshots untouched.
+
+### Compact header and mobile pinning
+
+The application header contains database connection status, shared/local connection actions and sign-out controls. Navigation uses compact, horizontally scrollable links, with Displays and a fullscreen icon alongside them. Fullscreen is offered when the browser supports it; its label follows browser fullscreen changes.
+
+On mobile, **Pin toolbar** keeps the header at the top while scrolling; **Unpin toolbar** restores normal scrolling. This device preference survives navigation/reload. Live game/shot clock controls remain sticky below the pinned header, including when the connection status changes height. Broadcast output views keep their controls hidden. These controls do not write game or tournament data.
