@@ -88,8 +88,10 @@ test('foul-out without bench and reset preserving roster', async ({ page }) => {
   expect((await state(page)).running).toBe(true);
   await click(page, 'Stop both clocks');
   await page.getByText('Game settings & reset', { exact: true }).click();
+  const previousGameId = (await state(page)).gameId;
   page.once('dialog', modal => modal.accept());
   await click(page, 'Reset game (keep rosters)');
+  await expect.poll(async () => (await state(page)).gameId).not.toBe(previousGameId);
   await expect(page.locator('article').first().locator('.player').first()).not.toContainText('FOULED OUT');
   const s = await state(page);
   expect(s.teams.A.name).toBe('Falcons'); expect(s.teams.A.players).toHaveLength(5);

@@ -1,6 +1,8 @@
 # Courtside — Basketball Game Desk
 
-Requires Node.js 22+ and npm. Run `npm install`, `npm run dev`, then open the URL printed by Vite for browser-local storage. `npm test` runs engine, storage and server tests; `npm run build` builds production files. Use the Node server below for shared MySQL storage.
+Requires Node.js 22.12+ and npm. Run `npm install`, `npm run dev`, then open the URL printed by Vite for browser-local storage. `npm test` runs engine, storage and server tests; `npm run build` builds production files. Use the Node server below for shared MySQL storage.
+
+The build uses Vite 7 with an npm override requiring esbuild 0.28.1 or a newer 0.28 patch release. Keep `package-lock.json` committed and use `npm ci` for reproducible installs. Vite 7's default browser target is Chrome/Edge 107+, Firefox 104+ and Safari 16+; see the [Vite migration guide](https://v7.vite.dev/guide/migration) for the updated Node and browser requirements.
 
 Views: `/?view=home` public landing page, `/` controller, `/?view=tournament` tournament manager, `/?view=players` Player Stats, `/?view=shots` shot tracker, `/?view=players&display=1` player presentation board, `/?view=scoreboard` full-screen display, `/?view=referee` clock controls, `/?view=overlay` transparent lower third. Local storage synchronizes within one origin/browser profile. The MySQL server shares data between authenticated browsers and devices. OBS/PRISM application-specific validation remains outstanding.
 
