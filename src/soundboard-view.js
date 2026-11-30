@@ -29,7 +29,7 @@ export function mountEffectsOutput(app) {
 
 export function mountSoundboard(app) {
   document.body.className = 'soundboard'; document.title = 'Courtside — Event soundboard'; document.getElementById('break').hidden = true;
-  const storage = appStorage(), audio = createEventAudio(); let data, saving = false, localCue = null, waveformFrame = 0, triggerGeneration = 0, stopRequested = false, localSequence = null;
+  const storage = appStorage(), audio = createEventAudio(); let data, saving = false, localCue = null, waveformFrame = 0, triggerGeneration = 0, stopRequested = false, localSequence = null, recordMode = false;
   const intro = node('div', '', app, 'page-intro'), introCopy = node('div', '', intro);
   node('span', 'COURTSIDE · ARENA AUDIO', introCopy, 'eyebrow'); node('h1', 'Event soundboard', introCopy);
   node('p', 'Tap a pad. Set the tone. Bring the crowd into the game.', introCopy, 'soundboard-intro');
@@ -54,6 +54,7 @@ export function mountSoundboard(app) {
   const stop = button(controls, 'Stop all · Esc', stopAll, 'sampler-stop');
   const keyboardLabel = node('label', '', controls, 'sampler-toggle'), keyboard = node('input', '', keyboardLabel); keyboard.type = 'checkbox'; keyboard.checked = true; node('span', 'Keyboard pads', keyboardLabel);
   const sendLabel = node('label', '', controls, 'sampler-toggle'), send = node('input', '', sendLabel); send.type = 'checkbox'; node('span', 'Send pads to OBS', sendLabel);
+  const recordModeButton = button(controls, 'Record mode', () => { recordMode = !recordMode; recordModeButton.setAttribute('aria-pressed', String(recordMode)); machine.dataset.recordMode=String(recordMode); sampleEditor.selectPad(sampleEditor.padId); notice.textContent=recordMode ? 'Record mode: tap a pad to choose the recording target.' : 'Play mode: tap a pad to play its sound.'; if(!recordMode){soundName.textContent='READY TO PLAY';soundMeta.textContent='16 PADS · ONE SHOT · MANUAL CUES';} }); recordModeButton.setAttribute('aria-pressed','false');
   const pads = node('div', '', machine, 'sampler-pads'), padButtons = new Map();
   for (const [index, pad] of EVENT_PADS.entries()) {
     const el = button(pads, '', () => trigger(pad.id), 'sampler-pad'); el.style.setProperty('--pad-color', pad.color); el.dataset.pad = pad.id; el.setAttribute('aria-label', `${pad.label} · ${pad.key}`);
@@ -78,7 +79,10 @@ export function mountSoundboard(app) {
     if(send.checked && !await change(board => ({...board,cue:null,sequence})))return;
     if(generation!==triggerGeneration)return; localSequence = {...data.soundboard,sequence}; notice.textContent='Playlist playing in order.';
   } });
-  mountSampleEditor(side, { audio, save: async (id, sample) => { localSequence=null;player.stop();localCue=null; const saved = await change(board => { const samples = { ...board.samples }; if (sample) samples[id] = sample; else delete samples[id]; return { ...board, samples, sequence: null }; }); if (!saved) throw new Error('Wait for the pending save, then try again.'); } });
+  const sampleEditor = mountSampleEditor(machine, { audio, onPadChange: id => { for(const [key,el] of padButtons)el.dataset.recordTarget=String(key===id); if(recordMode){soundName.textContent='SELECTED: '+eventPad(id).label.toUpperCase();soundMeta.textContent='RECORD TO THIS PAD · UP TO 20s';} }, onState: state => { recordModeButton.disabled=state.recording; if(state.recording){recordMode=true;machine.dataset.recordMode='true';recordModeButton.setAttribute('aria-pressed','true');soundName.textContent='RECORDING: '+eventPad(state.padId).label.toUpperCase();soundMeta.textContent=`REC ${(state.elapsedMs/1000).toFixed(1)}s / 20s`;audioStatus.textContent='● RECORDING';} else if(audioStatus.textContent==='● RECORDING'){audioStatus.textContent='RECORDING STOPPED';soundName.textContent='RECORDING STOPPED';soundMeta.textContent='PREVIEW AND SAVE YOUR TAKE';} }, save: async (id, sample) => { localSequence=null;player.stop();localCue=null; const saved = await change(board => { const samples = { ...board.samples }; if (sample) samples[id] = sample; else delete samples[id]; return { ...board, samples, sequence: null }; }); if (!saved) throw new Error('Wait for the pending save, then try again.'); } });
+  controls.append(sampleEditor.recordButton, sampleEditor.stopButton);
+  machine.insertBefore(sampleEditor.element, pads);
+  sampleEditor.selectPad(sampleEditor.padId);
   const samples = new Float32Array(256);
   function drawWave() {
     const ctx = wave.getContext('2d'); audio.waveform(samples); ctx.clearRect(0, 0, wave.width, wave.height);
@@ -103,6 +107,7 @@ export function mountSoundboard(app) {
     finally { saving = false; render(); if (stopRequested) { stopRequested = false; void stopAll().catch(error => { notice.textContent = error.message; }); } }
   }
   async function trigger(id) {
+    if(recordMode){sampleEditor.selectPad(id);return;}
     if (saving) return; localSequence=null; const pad = eventPad(id), generation = ++triggerGeneration;
     await audio.unlock(); if (generation !== triggerGeneration) return;
     if (send.checked) {

@@ -53,3 +53,19 @@
 @media(max-width:1050px) { .soundboard-layout { grid-template-columns:1fr; } .soundboard-side { grid-template-columns:1fr 1fr; } }
 @media(max-width:600px) { .soundboard .page-intro { flex-direction:column; align-items:stretch; gap:14px; } .sampler-machine { padding:14px; border-radius:15px; } .sampler-brand strong { font-size:15px; } .sampler-brand>span { font-size:8px; } .sampler-top { grid-template-columns:72px minmax(0,1fr); gap:12px; padding:12px; } .sampler-knob { height:54px; width:54px; } .sampler-level input[type=range] { width:64px; } .sampler-display { padding:10px; } .sampler-display-top { font-size:6px; flex-direction:column; } .sampler-sound-name { font-size:16px; } .sampler-sound-meta { font-size:6px; } .sampler-pads { gap:8px; padding:9px; } .sampler-pad { min-height:78px; aspect-ratio:auto; padding:7px 4px; gap:5px; } .sampler-pad-icon { font-size:21px; } .sampler-pad>strong { font-size:8px; letter-spacing:.1px; } .sampler-pad-head { font-size:6px; } .sampler-pad kbd { font-size:7px; padding:0 3px; } .soundboard-side { grid-template-columns:1fr; } .sampler-controls { gap:6px; } .sampler-controls .sampler-toggle { margin:0; font-size:9px; } }
 @media(prefers-reduced-motion:reduce) { .sampler-pad { transition:none; } .sampler-pad:hover:not(:disabled),.sampler-pad[data-active=true] { transform:none; } }
+.sampler-machine .sample-editor { background:#18232d; color:#e9f0f6; padding:16px; margin-bottom:16px; border-color:#586975; }
+.sample-editor>label { margin:10px 0; }
+.sample-editor .sampler-controls { margin:10px 0; }
+.sample-editor .sampler-controls button:first-child { background:#873342; border-color:#c25868; }
+.sample-editor[data-recording=true] { border-color:#ff788b; box-shadow:0 0 0 2px #ff788b40; }
+.sample-editor .sample-status { color:#e8cd94; }
+.sample-settings { margin:12px 0; border-bottom:1px solid #45525e; padding-bottom:12px; }
+.sample-settings summary { font-size:12px; font-weight:650; color:#c1d2df; }
+.sample-settings[open] { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.sample-settings summary { grid-column:1/-1; }
+.sample-settings label { margin:0; min-width:0; }
+.sampler-machine[data-record-mode=true] .sampler-pad[data-record-target=true] { outline:3px solid #ff5c74; outline-offset:2px; }
+.sampler-machine[data-record-mode=true] .sampler-pad { cursor:crosshair; }
+.sampler-controls button[aria-pressed=true] { border-color:#ef8e9c; }
+@media(max-width:600px) { .sample-settings[open] { grid-template-columns:1fr; } .sample-editor .sampler-controls button { min-height:40px; } }
+.sampler-controls .sampler-record-button { background:#873342; border-color:#c25868; color:#fff1f4; }
