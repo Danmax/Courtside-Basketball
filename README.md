@@ -211,7 +211,7 @@ Add `https://courtside.frowear.com/?view=effects&storage=shared` as a separate *
 
 The effects view is transparent and read-only. It projects finite cue timestamps, shows the remaining emote when joining mid-cue, and does not replay an already-started audio cue on load/reconnect. Late audio (over 750 ms after the start) is skipped; shared polling remains once per second. Refreshing/reopening a source may require enabling audio again. Reduced-motion output holds a stationary emote until its scheduled expiry. Native OBS audio/capture still needs an application check.
 
-Soundboard settings and its single published cue live in the existing studio record; there is no database schema change. Older studio data/backups receive safe defaults. **Export studio** includes soundboard settings; **Import studio backup** always clears the audio cue along with on-air graphics. Browser checks cover all pads, actual offline audio rendering/peak bounds, mute/volume, keyboard input, phone geometry, synchronization, failed saves, stop during pending saves and viewer output. Custom sample uploads and MIDI hardware control are not included in this first pad bank.
+Soundboard settings and its single published cue live in the existing studio record; there is no database schema change. Older studio data/backups receive safe defaults. **Export studio** includes soundboard settings; **Import studio backup** always clears the audio cue along with on-air graphics. Browser checks cover all pads, actual offline audio rendering/peak bounds, mute/volume, keyboard input, phone geometry, synchronization, failed saves, stop during pending saves and viewer output. Custom uploads and recordings can replace the built-in pad sounds; MIDI hardware control is not included.
 
 ## OBS player scoring highlights
 
@@ -337,3 +337,11 @@ On mobile, **Pin toolbar** keeps the header at the top while scrolling; **Unpin 
 ### Stinger logo backgrounds
 
 The stinger editor offers **Classic panels**, **Large logo backdrop** and a **30° logo pattern** made from the selected league, tournament or team image. **Background logo opacity (%)** adjusts the translucent artwork from 5–30%. **Theme color lines** adds accent-colored diagonal lines; **Light sweep** moves a soft highlight across the background, behind the main logo and text. Scrubbing, live cues and downloaded WebM use the same design and timing. Reduced-motion browser output holds the light still. The middle cut interval stays fully opaque, while clip endpoints remain transparent. Saved presets and studio backups retain the options; older presets default to the classic design without moving light.
+
+### Sound uploads, recordings and voice effects
+
+In **Soundboard → Sample studio**, choose a pad, upload a browser-decodable audio clip (up to 4 seconds / 8 MB), or **Record microphone** for up to 3 seconds. Recording requires HTTPS and microphone permission. **Stop recording** ends capture early; microphone tracks are released on stop, error or leaving the page.
+
+Preview **Echo**, **Pitch / speed** (−12 to +12 semitones), or **Natural**, **Deep**, **Chipmunk**, **Robot** and **Radio** voice effects. Pitch also changes speed/duration. **Save sample to pad** bakes the result into mono 16 kHz PCM WAV; processed clips are limited to 10 seconds. The same saved sound plays locally and through the OBS effects source, with a finite cue snapshot that remains unchanged if its pad is edited. **Restore built-in sound** removes the override. Keep originals to edit effects again after reloading; saved audio is the processed result.
+
+Samples are validated and stored in the existing studio record and JSON backups, within the existing combined 3 MB limit. If the library is full, export a backup and remove unused samples/presets before retrying; failed saves retain previous data. Imports preserve samples but clear published audio cues. Microphone tests use simulated browser audio; physical microphone and native OBS capture still need device checks.

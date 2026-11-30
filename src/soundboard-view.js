@@ -4,6 +4,7 @@ import { appStorage, appNow } from './app-storage.js';
 import { STUDIO_KEY, readStudio, writeStudio } from './broadcast-studio.js';
 import { EVENT_PADS, eventPad, soundCue } from './event-sounds.js';
 import { createEventAudio } from './event-audio.js';
+import { mountSampleEditor } from './sample-editor.js';
 import { createEventPlayback } from './event-playback.js';
 
 export function mountEffectsOutput(app) {
@@ -69,6 +70,7 @@ export function mountSoundboard(app) {
   button(setup, 'Copy effects URL', async () => { try { await navigator.clipboard.writeText(String(outputUrl)); notice.textContent = 'Effects URL copied.'; } catch { url.focus(); url.select(); notice.textContent = 'Effects URL selected. Use your browser’s copy command.'; } });
   node('p', 'Add this as a 1920 × 1080 OBS Browser Source. Use Interact to sign in and enable event audio, then enable “Control audio via OBS” in its source properties. Select Send pads to OBS to publish cues with a 1.5 second lead.', setup, 'soundboard-help');
   node('p', 'Use shared mode for OBS on another browser or device. Volume, mute and Stop all follow the shared board. Built-in sounds are short synthesized cues; the emote preview is silent when muted.', setup, 'soundboard-help');
+  mountSampleEditor(side, { audio, save: async (id, sample) => { const saved = await change(board => { const samples = { ...board.samples }; if (sample) samples[id] = sample; else delete samples[id]; return { ...board, samples }; }); if (!saved) throw new Error('Wait for the pending save, then try again.'); } });
   const samples = new Float32Array(256);
   function drawWave() {
     const ctx = wave.getContext('2d'); audio.waveform(samples); ctx.clearRect(0, 0, wave.width, wave.height);
@@ -95,12 +97,12 @@ export function mountSoundboard(app) {
     if (saving) return; const pad = eventPad(id), generation = ++triggerGeneration;
     await audio.unlock(); if (generation !== triggerGeneration) return;
     if (send.checked) {
-      if (!await change(board => ({ ...board, cue: soundCue(id, appNow() + 1500) }))) return;
+      if (!await change(board => ({ ...board, cue: soundCue(id, appNow() + 1500, crypto.randomUUID(), board.samples?.[id]) }))) return;
       notice.textContent = `${pad.label} queued for OBS.`;
     } else notice.textContent = `${pad.label} · local preview`;
     if (generation !== triggerGeneration) return;
-    localCue = soundCue(id, appNow()); player.update(localCue);
-    soundName.textContent = pad.label.toUpperCase(); soundMeta.textContent = `PAD ${pad.key} · ${(pad.durationMs / 1000).toFixed(1)}s · ONE SHOT`;
+    localCue = soundCue(id, appNow(), crypto.randomUUID(), data.soundboard.samples?.[id]); player.update(localCue);
+    soundName.textContent = pad.label.toUpperCase(); soundMeta.textContent = `PAD ${pad.key} · ${((localCue.endsAt - localCue.startedAt) / 1000).toFixed(1)}s · ONE SHOT`;
     audioStatus.textContent = data.soundboard.muted ? 'MUTED' : 'AUDIO READY';
     for (const [key, el] of padButtons) el.dataset.active = String(key === id);
     placeholder.hidden = true; cancelAnimationFrame(waveformFrame); drawWave();

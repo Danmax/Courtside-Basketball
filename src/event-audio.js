@@ -42,7 +42,10 @@ export function createEventAudio() {
   function stop() { generation++; stopVoices(); stopVoices = () => {}; }
   return {
     unlock,
-    async play(padId) { stop(); const token = generation; if (!await unlock()) throw new Error('Enable audio with a click first.'); if (token !== generation) return; stopVoices = scheduleEventSound(context, master, padId); },
+    async play(padId, sample = null) { stop(); const token = generation; if (!await unlock()) throw new Error('Enable audio with a click first.'); if (token !== generation) return; if (sample) {
+      const bytes = Uint8Array.from(atob(sample.data.slice(22)), c => c.charCodeAt(0)); const buffer = await context.decodeAudioData(bytes.buffer); if (token !== generation) return;
+      const source = context.createBufferSource(); source.buffer = buffer; source.connect(master); source.onended = () => source.disconnect(); source.start(); stopVoices = () => { try { source.stop(); } catch {} };
+    } else stopVoices = scheduleEventSound(context, master, padId); },
     setLevel(level, silence = false) { volume = Math.max(0, Math.min(1, level)); muted = silence; if (master) master.gain.setTargetAtTime(muted ? 0 : volume, context.currentTime, .015); },
     stop,
     get enabled() { return context?.state === 'running'; },

@@ -1,3 +1,4 @@
+import { validateSample } from './audio-samples.js';
 // Event cues are presentation data; they never issue game commands.
 export const EVENT_PADS = [
   { id: 'score', label: 'Score', icon: '🏀', key: '1', color: '#ff9855', durationMs: 1500, motif: 'rise' },
@@ -21,17 +22,20 @@ export const eventPad = id => EVENT_PADS.find(pad => pad.id === id);
 export const initialSoundboard = () => ({ volume: .55, muted: false, cue: null });
 export function validateSoundboard(value = initialSoundboard()) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Number.isFinite(value.volume) || value.volume < 0 || value.volume > 1 || typeof value.muted !== 'boolean') throw new Error('Invalid soundboard volume or mute setting.');
+  const samples = {};
+  if (value.samples !== undefined) { if (!value.samples || typeof value.samples !== 'object' || Array.isArray(value.samples) || Object.keys(value.samples).some(key => !eventPad(key))) throw new Error('Invalid sample pad.'); for (const [key, sample] of Object.entries(value.samples)) samples[key] = validateSample(sample); }
   let cue = null;
   if (value.cue !== null) {
     const input = value.cue, pad = eventPad(input?.padId);
-    if (!pad || typeof input.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(input.id) || !Number.isSafeInteger(input.startedAt) || input.startedAt < 0 || !Number.isSafeInteger(input.endsAt) || input.endsAt !== input.startedAt + pad.durationMs) throw new Error('Invalid event sound cue.');
-    cue = { id: input.id, padId: pad.id, startedAt: input.startedAt, endsAt: input.endsAt };
+    const sample = input?.sample ? validateSample(input.sample) : null;
+    if (!pad || typeof input.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(input.id) || !Number.isSafeInteger(input.startedAt) || input.startedAt < 0 || !Number.isSafeInteger(input.endsAt) || input.endsAt !== input.startedAt + (sample?.durationMs ?? pad.durationMs)) throw new Error('Invalid event sound cue.');
+    cue = { id: input.id, padId: pad.id, startedAt: input.startedAt, endsAt: input.endsAt, ...(sample ? { sample } : {}) };
   }
-  return { volume: value.volume, muted: value.muted, cue };
+  return { volume: value.volume, muted: value.muted, cue, ...(Object.keys(samples).length ? { samples } : {}) };
 }
-export function soundCue(padId, startedAt, id = globalThis.crypto.randomUUID()) {
+export function soundCue(padId, startedAt, id = globalThis.crypto.randomUUID(), sample = null) {
   const pad = eventPad(padId); if (!pad) throw new Error('Choose an event pad.');
-  return validateSoundboard({ ...initialSoundboard(), cue: { id, padId, startedAt, endsAt: startedAt + pad.durationMs } }).cue;
+  return validateSoundboard({ ...initialSoundboard(), cue: { id, padId, startedAt, endsAt: startedAt + (sample?.durationMs ?? pad.durationMs), ...(sample ? { sample } : {}) } }).cue;
 }
 export function eventSoundPlan(id) {
   const pad = eventPad(id); if (!pad) throw new Error('Unknown event sound.');

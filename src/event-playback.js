@@ -14,13 +14,13 @@ export function createEventPlayback(stage, audio, { now = Date.now, output = fal
       node('strong', pad.label, card); node('span', 'COURTSIDE LIVE', card, 'event-emote-kicker');
       card.setAttribute('role', 'status');
       if (!motion.matches) {
-        animation = card.animate([{ opacity: 0, transform: 'translateY(25px) scale(.88)' }, { opacity: 1, transform: 'translateY(0) scale(1)', offset: .14 }, { opacity: 1, transform: 'translateY(0) scale(1)', offset: .78 }, { opacity: 0, transform: 'translateY(-15px) scale(1.04)' }], { duration: pad.durationMs, fill: 'both' });
+        animation = card.animate([{ opacity: 0, transform: 'translateY(25px) scale(.88)' }, { opacity: 1, transform: 'translateY(0) scale(1)', offset: .14 }, { opacity: 1, transform: 'translateY(0) scale(1)', offset: .78 }, { opacity: 0, transform: 'translateY(-15px) scale(1.04)' }], { duration: cue.endsAt - cue.startedAt, fill: 'both' });
         animation.currentTime = Math.max(0, time - cue.startedAt);
       }
     }
     if (!played.has(cue.id)) {
       played.add(cue.id); if (played.size > 32) played.delete(played.values().next().value);
-      if (time - cue.startedAt < 750 && audio.enabled) void audio.play(pad.id).catch(() => {});
+      if (time - cue.startedAt < 750 && audio.enabled) void audio.play(pad.id, cue.sample).catch(() => {});
     }
   }
   return {
