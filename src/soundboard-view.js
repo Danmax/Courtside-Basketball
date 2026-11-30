@@ -1,3 +1,5 @@
+import { sequenceCue, startSequence } from './sound-playlist.js';
+import { mountPlaylistEditor } from './playlist-editor.js';
 import './soundboard.css';
 import { node } from './ui.js';
 import { appStorage, appNow } from './app-storage.js';
@@ -15,19 +17,19 @@ export function mountEffectsOutput(app) {
   // OBS can allow autoplay. Normal browsers retain a clear gesture-based fallback.
   void audio.unlock().then(ready => { enable.hidden = ready; }).catch(() => {});
   window.addEventListener('pageshow', event => { if (event.persisted) { enable.hidden = false; void audio.unlock().then(ready => { enable.hidden = ready; }).catch(() => {}); } });
-  const storage = appStorage();
+  const storage = appStorage(); let currentBoard = null;
   function read() {
-    try { const board = readStudio(storage).soundboard; audio.setLevel(board.volume, board.muted); player.update(board.cue); }
-    catch { player.stop(); }
+    try { const board = readStudio(storage).soundboard; currentBoard = board; audio.setLevel(board.volume, board.muted); player.update(sequenceCue(board, appNow()) || board.cue); }
+    catch { currentBoard = null; player.stop(); }
   }
   window.addEventListener('storage', event => { if ([STUDIO_KEY, null].includes(event.key)) read(); });
   window.addEventListener('pagehide', () => { player.stop(); audio.destroy(); }, { once: true });
-  setInterval(() => player.tick(), 50); read();
+  setInterval(() => { if(currentBoard)player.update(sequenceCue(currentBoard, appNow()) || currentBoard.cue); }, 50); read();
 }
 
 export function mountSoundboard(app) {
   document.body.className = 'soundboard'; document.title = 'Courtside — Event soundboard'; document.getElementById('break').hidden = true;
-  const storage = appStorage(), audio = createEventAudio(); let data, saving = false, localCue = null, waveformFrame = 0, triggerGeneration = 0, stopRequested = false;
+  const storage = appStorage(), audio = createEventAudio(); let data, saving = false, localCue = null, waveformFrame = 0, triggerGeneration = 0, stopRequested = false, localSequence = null;
   const intro = node('div', '', app, 'page-intro'), introCopy = node('div', '', intro);
   node('span', 'COURTSIDE · ARENA AUDIO', introCopy, 'eyebrow'); node('h1', 'Event soundboard', introCopy);
   node('p', 'Tap a pad. Set the tone. Bring the crowd into the game.', introCopy, 'soundboard-intro');
@@ -70,7 +72,13 @@ export function mountSoundboard(app) {
   button(setup, 'Copy effects URL', async () => { try { await navigator.clipboard.writeText(String(outputUrl)); notice.textContent = 'Effects URL copied.'; } catch { url.focus(); url.select(); notice.textContent = 'Effects URL selected. Use your browser’s copy command.'; } });
   node('p', 'Add this as a 1920 × 1080 OBS Browser Source. Use Interact to sign in and enable event audio, then enable “Control audio via OBS” in its source properties. Select Send pads to OBS to publish cues with a 1.5 second lead.', setup, 'soundboard-help');
   node('p', 'Use shared mode for OBS on another browser or device. Volume, mute and Stop all follow the shared board. Built-in sounds are short synthesized cues; the emote preview is silent when muted.', setup, 'soundboard-help');
-  mountSampleEditor(side, { audio, save: async (id, sample) => { const saved = await change(board => { const samples = { ...board.samples }; if (sample) samples[id] = sample; else delete samples[id]; return { ...board, samples }; }); if (!saved) throw new Error('Wait for the pending save, then try again.'); } });
+  const playlistEditor = mountPlaylistEditor(side, { getBoard: () => data?.soundboard || {}, change, stop: stopAll, start: async () => {
+    if(saving)throw new Error('Wait for the pending save.'); await audio.unlock(); const generation=++triggerGeneration; player.stop(); localCue=null;
+    let sequence = startSequence(data.soundboard, appNow() + (send.checked ? 1500 : 0));
+    if(send.checked && !await change(board => ({...board,cue:null,sequence})))return;
+    if(generation!==triggerGeneration)return; localSequence = {...data.soundboard,sequence}; notice.textContent='Playlist playing in order.';
+  } });
+  mountSampleEditor(side, { audio, save: async (id, sample) => { localSequence=null;player.stop();localCue=null; const saved = await change(board => { const samples = { ...board.samples }; if (sample) samples[id] = sample; else delete samples[id]; return { ...board, samples, sequence: null }; }); if (!saved) throw new Error('Wait for the pending save, then try again.'); } });
   const samples = new Float32Array(256);
   function drawWave() {
     const ctx = wave.getContext('2d'); audio.waveform(samples); ctx.clearRect(0, 0, wave.width, wave.height);
@@ -79,6 +87,7 @@ export function mountSoundboard(app) {
     if (localCue && appNow() < localCue.endsAt) waveformFrame = requestAnimationFrame(drawWave); else waveformFrame = 0;
   }
   function render() {
+    playlistEditor.render();
     volume.value = Math.round(data.soundboard.volume * 100); volumeValue.textContent = volume.value + '%'; knob.style.setProperty('--knob-angle', `${data.soundboard.volume * 270 - 135}deg`);
     mute.setAttribute('aria-pressed', String(data.soundboard.muted)); mute.textContent = data.soundboard.muted ? 'Unmute' : 'Mute';
     audio.setLevel(data.soundboard.volume, data.soundboard.muted);
@@ -94,10 +103,10 @@ export function mountSoundboard(app) {
     finally { saving = false; render(); if (stopRequested) { stopRequested = false; void stopAll().catch(error => { notice.textContent = error.message; }); } }
   }
   async function trigger(id) {
-    if (saving) return; const pad = eventPad(id), generation = ++triggerGeneration;
+    if (saving) return; localSequence=null; const pad = eventPad(id), generation = ++triggerGeneration;
     await audio.unlock(); if (generation !== triggerGeneration) return;
     if (send.checked) {
-      if (!await change(board => ({ ...board, cue: soundCue(id, appNow() + 1500, crypto.randomUUID(), board.samples?.[id]) }))) return;
+      if (!await change(board => ({ ...board, sequence: null, cue: soundCue(id, appNow() + 1500, crypto.randomUUID(), board.samples?.[id]) }))) return;
       notice.textContent = `${pad.label} queued for OBS.`;
     } else notice.textContent = `${pad.label} · local preview`;
     if (generation !== triggerGeneration) return;
@@ -108,11 +117,11 @@ export function mountSoundboard(app) {
     placeholder.hidden = true; cancelAnimationFrame(waveformFrame); drawWave();
   }
   async function stopAll() {
-    triggerGeneration++;
+    triggerGeneration++; localSequence=null;
     player.stop(); localCue = null; cancelAnimationFrame(waveformFrame); drawWave(); placeholder.hidden = false;
     for (const el of padButtons.values()) el.dataset.active = 'false'; soundName.textContent = 'ALL SOUNDS STOPPED';
     if (saving) { stopRequested = true; notice.textContent = 'Sounds stopped locally. Clearing the pending OBS cue…'; return; }
-    if (readStudio(storage).soundboard.cue) await change(board => ({ ...board, cue: null }));
+    if (readStudio(storage).soundboard.cue || readStudio(storage).soundboard.sequence) await change(board => ({ ...board, cue: null, sequence: null }));
     notice.textContent = 'All event sounds stopped.';
   }
   volume.oninput = () => { const level = Number(volume.value) / 100; audio.setLevel(level, data.soundboard.muted); volumeValue.textContent = volume.value + '%'; knob.style.setProperty('--knob-angle', `${level * 270 - 135}deg`); };
@@ -125,11 +134,12 @@ export function mountSoundboard(app) {
     const pad = EVENT_PADS.find(pad => pad.key === event.key.toUpperCase()); if (!pad) return;
     event.preventDefault(); void trigger(pad.id).catch(error => { notice.textContent = error.message; });
   });
-  window.addEventListener('storage', event => { if ([STUDIO_KEY, null].includes(event.key)) { try { data = readStudio(storage); render(); } catch (error) { notice.textContent = error.message; } } });
+  window.addEventListener('storage', event => { if ([STUDIO_KEY, null].includes(event.key)) { try { data = readStudio(storage); if(localSequence&&send.checked&&data.soundboard.sequence?.id!==localSequence.sequence.id){localSequence=null;localCue=null;player.stop();placeholder.hidden=false;} render(); } catch (error) { notice.textContent = error.message; } } });
   window.addEventListener('pagehide', () => { cancelAnimationFrame(waveformFrame); player.stop(); audio.destroy(); }, { once: true });
   try { data = readStudio(storage); } catch (error) { notice.textContent = error.message; app.querySelectorAll('button,input').forEach(el => { el.disabled = true; }); return; }
   render(); drawWave();
   setInterval(() => {
+    if(localSequence){const cue=sequenceCue(localSequence,appNow());if(cue?.id!==localCue?.id){localCue=cue;player.update(cue);placeholder.hidden=!!cue;if(!cue&&appNow()>=localSequence.sequence.startedAt+localSequence.sequence.entries.reduce((sum,item)=>sum+item.durationMs,0)){localSequence=null;notice.textContent='Playlist finished.';}if(cue){soundName.textContent=eventPad(cue.padId).label.toUpperCase();cancelAnimationFrame(waveformFrame);drawWave();}}}
     player.tick(); if (localCue && appNow() >= localCue.endsAt) { localCue = null; placeholder.hidden = false; for (const el of padButtons.values()) el.dataset.active = 'false'; }
   }, 50);
 }

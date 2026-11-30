@@ -93,7 +93,7 @@ export function importStudio(json) {
   if (typeof json !== 'string' || new TextEncoder().encode(json).length > MAX_STUDIO_BYTES) fail('Choose a studio JSON backup smaller than 3 MB.');
   let file; try { file = JSON.parse(json); } catch { fail('This file is not valid JSON.'); }
   if (file?.format !== 'courtside-broadcast-studio' || file.version !== 1) fail('Unsupported studio backup format or version.');
-  const studio = validateStudio(file.studio); studio.live = initialStudio().live; studio.soundboard.cue = null; return studio;
+  const studio = validateStudio(file.studio); studio.live = initialStudio().live; studio.soundboard.cue = null; delete studio.soundboard.sequence; return studio;
 }
 export function readStudio(storage) {
   const raw = storage.getItem(STUDIO_KEY); if (raw === null) return initialStudio();
