@@ -134,9 +134,24 @@ Game-desk and tournament workspace tabs are reflected in the URL fragment, so re
 
 Use the **Team score** menu only for unassigned scoring or corrections; player-row scoring also credits the player's total. Team timeouts are in the adjacent **Timeout** menu. Halftime length and roster-preserving reset are under **Game settings & reset**. Export/import controls stay available above the workspace tabs.
 
-Timeout and halftime countdowns appear in a banner below the full-screen scoreboard, with scores and on-court stats still visible. The controller and referee keep their normal controls available, with a compact break notice and **End break** button. The broadcast overlay stays a score ribbon. Ending or expiring a break never restarts play automatically. Active break countdowns are projected from their end timestamp without repeatedly rewriting storage; expiration is persisted.
+Timeout and halftime countdowns appear in a banner below the full-screen scoreboard, with scores and on-court stats still visible. The controller and referee keep their normal controls available, with a compact break notice and **End break** button. The broadcast overlay keeps its score ribbon visible while player scoring cards animate above it. Ending or expiring a break never restarts play automatically. Active break countdowns are projected from their end timestamp without repeatedly rewriting storage; expiration is persisted.
 
 The full-screen scoreboard includes read-only on-court stat tables; the broadcast overlay is a compact transparent score ribbon. Team badges use name initials, without requiring uploaded graphics. Both display layouts are checked at 1920×1080 in Chrome; OBS/PRISM backend integration is still outstanding.
+
+## OBS player scoring highlights
+
+Use `https://courtside.frowear.com/?view=overlay&storage=shared` as an OBS Browser Source. Match the source dimensions to your canvas (1920×1080 or 1280×720); the background remains transparent. Use OBS **Interact** to sign in with viewer access when needed. For same-browser device-only games, use `/?view=overlay&storage=local`; OBS uses its own browser profile, so browser-local games are not shared with an external controller. Shared storage is the cross-device option.
+
+When a player receives points, a team-colored card slides/fades above the ribbon with their photo, jersey, name, and current **PTS / REB / AST**. Team scores also pulse. The card stays for six seconds; rebounds and assists refresh while it is visible. A jersey placeholder appears if no photo is available or an image cannot load. Add photos in **Host Organizer → Players → Add/Edit player**. Linked current-game players use the latest matching organizer photo; other roster players use their game snapshot photo.
+
+- Default: show any credited scorer, including point-button scoring, made field goals and free throws.
+- Add `&highlights=leaders` to show only players tied for the highest current points total across both teams when they score.
+- Add `&highlights=off` to disable the cards and score pulses. Reduced-motion preferences keep static cards but suppress slide/fade, progress and score-pulse animations.
+- Repeat points by the active player update the same card and restart its six-second display. Other scorers queue, with up to three pending players. Pending cards older than eighteen seconds are skipped rather than replayed late.
+- Opening/reloading an overlay does not replay existing scores. Replacing an established game clears its card/queue. Score decreases and shot voids clear outstanding cards. Unassigned team points, missed shots and non-scoring stats do not trigger a player card.
+- Cards use observed player/team score increases; updates arriving in one shared poll are combined per player, rather than reconstructing every basket from journal text. This presentation does not introduce a server event stream or change scores, eligibility, possession or clocks. Broadcast pages never save game data.
+
+Chrome checks cover local scoring, shared read-only polling, photo/name/stat display, queued/repeated scorers, stale queues, correction/replacement handling, reduced motion, and 1080p/720p/phone bounds. Application-specific OBS/PRISM capture and session validation remain outstanding.
 
 ## Game rules setup
 
@@ -198,7 +213,7 @@ UX checks cover active navigation at phone/desktop sizes, display-menu keyboard 
 2. Custom game-rule setup completed: periods/durations, optional shot clock and manual reset, personal/team foul limits and reset policy, timeout allowance/durations, halftime and stop-after-score behavior. Remaining: verified league presets, overtime, automatic bonus/free-throw rules, timeout replenishment policies and conditional late-game clock rules.
 3. Completed: roster CRUD, substitution dialog, no-bench foul-out handling, game reset preserving rosters, shot-clock independent controls and exact official time entry.
 4. Export/import and storage error handling completed. Court shot attempts/makes, free throws and shot-specific void corrections completed. Remaining: assists linked to plays, general undo/corrections and legacy storage migration.
-5. Scoreboard, overlay and court/roster/report UI redesigned with 1080p browser checks. Remaining: configurable halftime background image, configurable broadcast themes and OBS/PRISM integration tests.
+5. Scoreboard, overlay and court/roster/report UI redesigned with 1080p browser checks. Animated OBS player scoring cards implemented. Remaining: configurable halftime background image, configurable broadcast themes and OBS/PRISM integration tests.
 6. Team/roster views, report views and shared UI helpers extracted. The entry point now routes between game-desk.js and tournament-view.js. Continue splitting scoreboard, referee, journal and overlay modules out of game-desk.js. Expand browser coverage for timer boundaries and interrupted imports.
 
 7. Tournament directory, manual schedule, results, standings, backups and shared MySQL persistence implemented. Remaining: multiple tournaments, automatic round-robin/brackets and configurable standings policies.

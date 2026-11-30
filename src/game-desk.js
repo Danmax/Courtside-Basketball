@@ -9,11 +9,12 @@ import { gameRules, gameRulesSummary, periodLabel } from './game-rules.js';
 import { buildGameRulesForm } from './game-rules-form.js';
 import { exportGame, importGame, MAX_BACKUP_BYTES } from './game-transfer.js';
 import { readGame, writeGame } from './storage.js';
-import { readTournament } from './tournament-storage.js';
+import { readTournament, TOURNAMENT_KEY } from './tournament-storage.js';
 import { node, initials, minutes, confirmChange, confirmingChange } from './ui.js';
 import { renderTeams } from './teams-view.js';
 import { boxScore, renderReports, csvReport } from './reports.js';
 import { createLiveToolbar, clockActionLabel } from './live-toolbar.js';
+import { createBroadcastSpotlight } from './broadcast-spotlight.js';
 
 const storage = appStorage();
 const $ = id => document.getElementById(id);
@@ -126,6 +127,16 @@ controls.id = 'clock-tools'; controls.tabIndex = -1;
 controls.hidden = detail.hidden = readonly;
 const broadcastDetail = node('section', '', app, 'broadcast-detail');
 broadcastDetail.hidden = view !== 'scoreboard';
+let spotlightDirectoryRaw, spotlightDirectory;
+const playerSpotlight = view === 'overlay' ? createBroadcastSpotlight(app, s, {
+  mode: new URLSearchParams(location.search).get('highlights') || 'all',
+  scoreTargets: { A: $('AValue'), B: $('BValue') },
+  readDirectory: () => {
+    const raw = storage.getItem(TOURNAMENT_KEY);
+    if (raw !== spotlightDirectoryRaw) { spotlightDirectory = readTournament(storage); spotlightDirectoryRaw = raw; }
+    return spotlightDirectory;
+  },
+}) : null;
 
 // Dialogs live outside the controls so synchronization cannot discard an open form.
 const dialog = node('dialog', '', app);
@@ -450,13 +461,15 @@ window.addEventListener('hashchange', () => {
   if (!readonly && view !== 'referee' && ['live', 'roster', 'reports', 'journal'].includes(tab) && tab !== workspace) { workspace = tab; render(true); }
 });
 window.addEventListener('storage', e => {
+  if (e.key === TOURNAMENT_KEY && playerSpotlight) { playerSpotlight.update(s); return; }
   if (e.key === KEY || e.key === null) {
     try {
       s = load();
+      playerSpotlight?.update(s);
       if (storageReadFailure) { storageReadFailure = false; storageError = ''; setFeedback(''); }
       render(!document.activeElement.matches('input'));
     }
-    catch (error) { reportStorageError(error); }
+    catch (error) { playerSpotlight?.reset(); reportStorageError(error); }
   }
 });
 let clockSavePending = false;
