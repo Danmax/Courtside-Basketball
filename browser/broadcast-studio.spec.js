@@ -84,7 +84,7 @@ test('stale preset edits are rejected and backups restore presets off air', asyn
   page.once('dialog', dialog => dialog.accept());
   await page.getByLabel('Import studio backup', { exact: true }).setInputFiles({ name: 'studio.json', mimeType: 'application/json', buffer: Buffer.from(json) });
   await expect(page.getByRole('status').last()).toContainText('Studio restored');
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).live, STUDIO_KEY)).toEqual({ lower: null, ticker: null });
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).live, STUDIO_KEY)).toEqual(initialStudio().live);
   await expect(page.getByLabel('Saved graphic', { exact: true })).toContainText('Restored presenter');
 });
 

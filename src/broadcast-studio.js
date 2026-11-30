@@ -5,7 +5,11 @@ export const GRAPHIC_TYPES = {
   interview: 'Pregame interview', presenter: 'Presenter name & title', recap: 'Game recap',
   marquee: 'Scrolling banner', sponsor: 'Sponsor mention', hashtags: 'Game hashtags',
   event: 'Upcoming event', message: 'Custom message',
+  stinger: 'Logo stinger transition',
 };
+export const STINGER_SOURCES = { league: 'League logo', tournament: 'Tournament logo', team: 'Team logo' };
+export const STINGER_STYLES = { sweep: 'Diagonal sweep', split: 'Split doors', iris: 'Circle reveal' };
+export const graphicLayer = graphic => graphic.type === 'stinger' ? 'stinger' : graphic.type === 'marquee' ? 'ticker' : 'lower';
 const fail = message => { throw new Error(message); };
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const id = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
@@ -13,9 +17,9 @@ function text(value, label, limit, required = false, multiline = false) {
   if (typeof value !== 'string' || value.trim().length > limit || (required && !value.trim())) fail(`${label} ${required ? 'is required and ' : ''}must be at most ${limit} characters.`);
   return multiline ? value.trim() : value.trim().replace(/\s+/g, ' ');
 }
-export const initialStudio = () => ({ version: 1, presets: [], live: { lower: null, ticker: null } });
+export const initialStudio = () => ({ version: 1, presets: [], live: { lower: null, ticker: null, stinger: null } });
 export function newGraphic(type = 'presenter', identity = globalThis.crypto.randomUUID()) {
-  return { id: identity, type, title: '', subtitle: '', body: '', image: '', accent: '#79c8ff', durationMs: type === 'marquee' || type === 'interview' ? 0 : 10000, speed: 70, recap: { homeName: '', awayName: '', homeScore: 0, awayScore: 0, label: 'Game recap' } };
+  return { id: identity, type, title: '', subtitle: '', body: '', image: '', accent: '#79c8ff', durationMs: type === 'stinger' ? 2400 : type === 'marquee' || type === 'interview' ? 0 : 10000, speed: 70, recap: { homeName: '', awayName: '', homeScore: 0, awayScore: 0, label: 'Game recap' }, ...(type === 'stinger' ? { stinger: { source: 'league', style: 'sweep' } } : {}) };
 }
 export function validateGraphic(value) {
   if (!object(value) || !id(value.id) || !Object.hasOwn(GRAPHIC_TYPES, value.type)) fail('Invalid studio graphic.');
@@ -26,7 +30,12 @@ export function validateGraphic(value) {
   result.image = validateImage(value.image);
   if (typeof value.accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(value.accent)) fail('Choose a valid accent color.');
   result.accent = value.accent.toLowerCase();
-  if (!Number.isSafeInteger(value.durationMs) || (value.durationMs !== 0 && (value.durationMs < 5000 || value.durationMs > 120000))) fail('Display time must be 5–120 seconds, or 0 to hold until hidden.');
+  if (value.type === 'stinger') {
+    if (!object(value.stinger) || !Object.hasOwn(STINGER_SOURCES, value.stinger.source) || !Object.hasOwn(STINGER_STYLES, value.stinger.style)) fail('Choose a stinger logo source and animation style.');
+    if (!result.image) fail('Add a league, tournament or team logo for the stinger.');
+    if (!Number.isSafeInteger(value.durationMs) || value.durationMs < 1500 || value.durationMs > 4000 || value.durationMs % 100) fail('Stinger duration must be 1.5–4 seconds in 0.1 second steps.');
+    result.stinger = { source: value.stinger.source, style: value.stinger.style };
+  } else if (!Number.isSafeInteger(value.durationMs) || (value.durationMs !== 0 && (value.durationMs < 5000 || value.durationMs > 120000))) fail('Display time must be 5–120 seconds, or 0 to hold until hidden.');
   result.durationMs = value.durationMs;
   if (!Number.isInteger(value.speed) || value.speed < 20 || value.speed > 150) fail('Banner speed must be 20–150 pixels per second.');
   result.speed = value.speed;
@@ -46,7 +55,7 @@ function validateCue(value, layer) {
   if (value === null) return null;
   if (!object(value) || !id(value.id) || !Number.isSafeInteger(value.startedAt) || value.startedAt < 0) fail('Invalid broadcast cue.');
   const graphic = validateGraphic(value.graphic);
-  if ((graphic.type === 'marquee') !== (layer === 'ticker')) fail('This graphic belongs on a different output layer.');
+  if (graphicLayer(graphic) !== layer) fail('This graphic belongs on a different output layer.');
   const expectedEnd = graphic.durationMs ? value.startedAt + graphic.durationMs : null;
   if (!Number.isSafeInteger(expectedEnd ?? 0) || value.endsAt !== expectedEnd) fail('Invalid broadcast display time.');
   return { id: value.id, graphic, startedAt: value.startedAt, endsAt: value.endsAt };
@@ -55,13 +64,13 @@ export function validateStudio(value) {
   if (!object(value) || value.version !== 1 || !Array.isArray(value.presets) || value.presets.length > 40 || !object(value.live)) fail('Invalid studio data (maximum 40 saved presets).');
   const presets = value.presets.map(validateGraphic);
   if (new Set(presets.map(preset => preset.id)).size !== presets.length) fail('Saved studio graphics need unique identities.');
-  const result = { version: 1, presets, live: { lower: validateCue(value.live.lower, 'lower'), ticker: validateCue(value.live.ticker, 'ticker') } };
+  const result = { version: 1, presets, live: { lower: validateCue(value.live.lower, 'lower'), ticker: validateCue(value.live.ticker, 'ticker'), stinger: validateCue(value.live.stinger ?? null, 'stinger') } };
   if (new TextEncoder().encode(JSON.stringify(result)).length > MAX_STUDIO_BYTES) fail('Studio data exceeds the 3 MB limit. Export a backup and reduce saved images or presets.');
   return result;
 }
 export function publishGraphic(studio, draft, now, cueId = globalThis.crypto.randomUUID()) {
   const next = validateStudio(studio), graphic = validateGraphic(draft);
-  const layer = graphic.type === 'marquee' ? 'ticker' : 'lower';
+  const layer = graphicLayer(graphic);
   next.live[layer] = { id: cueId, graphic, startedAt: now, endsAt: graphic.durationMs ? now + graphic.durationMs : null };
   return validateStudio(next);
 }
@@ -80,7 +89,7 @@ export function importStudio(json) {
   if (typeof json !== 'string' || new TextEncoder().encode(json).length > MAX_STUDIO_BYTES) fail('Choose a studio JSON backup smaller than 3 MB.');
   let file; try { file = JSON.parse(json); } catch { fail('This file is not valid JSON.'); }
   if (file?.format !== 'courtside-broadcast-studio' || file.version !== 1) fail('Unsupported studio backup format or version.');
-  const studio = validateStudio(file.studio); studio.live = { lower: null, ticker: null }; return studio;
+  const studio = validateStudio(file.studio); studio.live = initialStudio().live; return studio;
 }
 export function readStudio(storage) {
   const raw = storage.getItem(STUDIO_KEY); if (raw === null) return initialStudio();

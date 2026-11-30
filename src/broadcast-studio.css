@@ -3,6 +3,13 @@ body.lowerthirds { background: transparent; }
 .lowerthirds main { position:fixed; inset:0; padding:0; margin:0; max-width:none; overflow:hidden; }
 .broadcast-output-stage { position:absolute; inset:0; overflow:hidden; }
 .broadcast-canvas { position:absolute; top:0; left:0; width:1920px; height:1080px; transform-origin:top left; pointer-events:none; }
+.broadcast-stinger { position:absolute; inset:0; width:1920px; height:1080px; z-index:10; }
+.broadcast-stinger[hidden] { display:none; }
+.studio-stinger-fields { display:grid; gap:12px; padding:14px; border:1px solid var(--border); border-radius:6px; }
+.studio-stinger-fields[hidden],.studio-stinger-tools[hidden] { display:none; }
+.studio-stinger-tools { display:grid; gap:10px; }
+.studio-cut-point { font-size:12px; color:var(--a); }
+.studio-export-progress { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
 .broadcast-layer { --graphic-accent:#b7e0ff; position:absolute; color:#f7faff; background:linear-gradient(115deg,rgb(12 20 33 / 92%),rgb(24 35 53 / 86%)); border:1px solid #ffffff28; box-shadow:0 10px 35px #0004; }
 .broadcast-layer[hidden] { display:none; }
 .broadcast-layer[data-phase=enter] { animation:broadcast-enter .35s cubic-bezier(.16,1,.3,1) both; }

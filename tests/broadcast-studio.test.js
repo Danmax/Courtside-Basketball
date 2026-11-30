@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { initialStudio, newGraphic, GRAPHIC_TYPES, validateGraphic, validateStudio, publishGraphic, savePreset, activeCue, readStudio, writeStudio, exportStudio, importStudio, STUDIO_KEY } from '../src/broadcast-studio.js';
 import { changeState } from '../server/state.js';
 import { SharedStorage } from '../src/shared-storage.js';
-const graphic = (type = 'presenter') => ({ ...newGraphic(type), title: type === 'presenter' ? '<Alex & Co>' : 'Courtside', subtitle: 'Host / analyst', body: 'Tonight at 7 PM', recap: { homeName: 'Wolves', awayName: 'Falcons', homeScore: 72, awayScore: 68, label: 'Final score' } });
+const graphic = (type = 'presenter') => ({ ...newGraphic(type), ...(type === 'stinger' ? { image: 'data:image/png;base64,iVBORw0KGgo=' } : {}), title: type === 'presenter' ? '<Alex & Co>' : 'Courtside', subtitle: 'Host / analyst', body: 'Tonight at 7 PM', recap: { homeName: 'Wolves', awayName: 'Falcons', homeScore: 72, awayScore: 68, label: 'Final score' } });
 
-test('all eight studio templates validate and preserve literal user text', () => {
+test('all studio templates validate and preserve literal user text', () => {
   for (const type of Object.keys(GRAPHIC_TYPES)) assert.equal(validateGraphic(graphic(type)).type, type);
   assert.equal(validateGraphic(graphic()).title, '<Alex & Co>');
   assert.equal(validateGraphic({ ...graphic(), body: 'Line one\nLine two' }).body, 'Line one\nLine two');
@@ -41,7 +41,7 @@ test('validation rejects oversized copy, CSS injection, remote images, invalid s
 test('portable backups retain all templates and always import off air', () => {
   let studio = initialStudio(); for (const type of Object.keys(GRAPHIC_TYPES)) studio = savePreset(studio, graphic(type));
   studio = publishGraphic(studio, graphic(), 1000);
-  const restored = importStudio(exportStudio(studio)); assert.equal(restored.presets.length, 8); assert.deepEqual(restored.live, { lower: null, ticker: null }); assert.ok(studio.live.lower);
+  const restored = importStudio(exportStudio(studio)); assert.equal(restored.presets.length, 9); assert.deepEqual(restored.live, initialStudio().live); assert.ok(studio.live.lower);
   assert.throws(() => importStudio('{'), /valid JSON/); assert.throws(() => importStudio('{"format":"other"}'), /Unsupported/);
 });
 

@@ -6,7 +6,7 @@ import { createEmailAuth } from './email-auth.js';
 import { createHostAccounts } from './host-accounts.js';
 import { ApiError } from './state.js';
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8' };
 async function body(req, limit) {
   if (!req.headers['content-type']?.startsWith('application/json')) throw new ApiError(415, 'Use an application/json request.');
   let length = 0; const chunks = [];

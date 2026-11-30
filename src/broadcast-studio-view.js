@@ -4,10 +4,12 @@ import { imageUpload } from './image-upload.js';
 import { readGame } from './storage.js';
 import { readTournament } from './tournament-storage.js';
 import { createBroadcastCanvas } from './broadcast-canvas.js';
-import { STUDIO_KEY, MAX_STUDIO_BYTES, GRAPHIC_TYPES, initialStudio, newGraphic, readStudio, writeStudio, validateGraphic, publishGraphic, savePreset, exportStudio, importStudio, activeCue } from './broadcast-studio.js';
+import { loadLogoPalette } from './team-palette-theme.js';
+import { stingerTiming } from './stinger.js';
+import { STUDIO_KEY, MAX_STUDIO_BYTES, GRAPHIC_TYPES, STINGER_SOURCES, STINGER_STYLES, graphicLayer, initialStudio, newGraphic, readStudio, writeStudio, validateGraphic, publishGraphic, savePreset, exportStudio, importStudio, activeCue } from './broadcast-studio.js';
 
 function download(text, filename) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const url = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type: 'application/json' }));
   const link = node('a', '', document.body); link.href = url; link.download = filename; link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function mountBroadcastOutput(app) {
@@ -20,7 +22,7 @@ export function mountBroadcastOutput(app) {
 
 export function mountBroadcastStudio(app) {
   document.body.className = 'studio'; document.title = 'Courtside — Lower thirds studio'; document.getElementById('break').hidden = true;
-  const storage = appStorage(); let data = initialStudio(), draft = newGraphic(), selectedBase = null, busy = false, previewLive = false, getImage = () => '';
+  const storage = appStorage(); let data = initialStudio(), draft = newGraphic(), selectedBase = null, busy = false, previewLive = false, getImage = () => '', previewStartedAt = null, exportController = null, paletteGeneration = 0;
   const intro = node('div', '', app, 'page-intro'); const introCopy = node('div', '', intro);
   node('span', 'BROADCAST CONTROL', introCopy, 'eyebrow'); node('h1', 'Lower thirds studio', introCopy);
   const introActions = node('div', '', intro, 'studio-intro-actions');
@@ -31,6 +33,11 @@ export function mountBroadcastStudio(app) {
   const form = node('form', '', editor);
   function field(label, tag = 'input', parent = form) { const wrap = node('label', '', parent); node('span', label, wrap); const input = node(tag, '', wrap); input.setAttribute('aria-label', label); return input; }
   const type = field('Template', 'select'); for (const [value, title] of Object.entries(GRAPHIC_TYPES)) { const option = node('option', title, type); option.value = value; }
+  const stingerFields = node('div', '', form, 'studio-stinger-fields');
+  const logoSource = field('Stinger logo source', 'select', stingerFields), stingerStyle = field('Stinger animation', 'select', stingerFields);
+  for (const [value, label] of Object.entries(STINGER_SOURCES)) node('option', label, logoSource).value = value;
+  for (const [value, label] of Object.entries(STINGER_STYLES)) node('option', label, stingerStyle).value = value;
+  const teamRow = node('div', '', stingerFields), teamSource = field('Team logo from', 'select', teamRow);
   const title = field('Title / name'); title.required = true; title.maxLength = 100;
   const subtitle = field('Title / role / date'); subtitle.maxLength = 160;
   const body = field('Message / details', 'textarea'); body.maxLength = 280;
@@ -48,6 +55,15 @@ export function mountBroadcastStudio(app) {
     const button = node('button', label, parent, className); button.type = 'button';
     button.onclick = async () => { if (busy) return; try { await fn(); } catch (error) { status.textContent = error.message; } }; return button;
   }
+  action(teamRow, 'Use team logo', async () => {
+    const choice = logoChoices().find(item => item.value === teamSource.value);
+    if (!choice) throw new Error('Choose a team with a logo, or upload one below.');
+    if (!title.value) title.value = choice.name;
+    refreshImage(choice.image); await useLogoColor(); updatePreview();
+    status.textContent = 'Team logo copied to this draft. Save a preset to reuse it.';
+  });
+  action(stingerFields, 'Use logo colors', useLogoColor);
+  node('p', 'Upload a league or tournament logo below, or copy an existing team logo. Each saved preset keeps its own logo and colors.', stingerFields, 'studio-help');
   action(sourceRow, 'Use source scores', () => {
     let snapshot;
     if (scoreSource.value === 'current') { const game = readGame(storage); snapshot = { homeName: game.teams.A.name, awayName: game.teams.B.name, homeScore: game.teams.A.score, awayScore: game.teams.B.score, label: 'Current score' }; }
@@ -59,9 +75,9 @@ export function mountBroadcastStudio(app) {
     home.value = snapshot.homeName; away.value = snapshot.awayName; homeScore.value = snapshot.homeScore; awayScore.value = snapshot.awayScore; scoreLabel.value = snapshot.label; updatePreview();
     status.textContent = 'Scores copied to the draft. Take live when ready.';
   });
-  node('p', 'Edit and preview first. Take live publishes a snapshot. Use 0 seconds to hold a graphic until you hide it. A scrolling banner can run beside another graphic. Keep copy short; the preview shows the on-air line limits.', form, 'studio-help');
+  const editorHelp = node('p', '', form, 'studio-help');
   const actions = node('div', '', form, 'studio-actions');
-  const take = action(actions, 'Take live', async () => { const graphic = validateGraphic(readForm()); await change(current => publishGraphic(current, graphic, appNow())); status.textContent = 'Graphic is live.'; previewLive = true; refreshPreview(); }, 'take-live');
+  action(actions, 'Take live', async () => { const graphic = validateGraphic(readForm()); await change(current => publishGraphic(current, graphic, appNow() + (graphic.type === 'stinger' ? 2000 : 0))); status.textContent = graphic.type === 'stinger' ? 'Stinger queued with a 2 second lead for shared displays.' : 'Graphic is live.'; previewLive = true; refreshPreview(); }, 'take-live');
   action(actions, 'Save preset', async () => {
     const graphic = validateGraphic(readForm()); await change(current => { checkPreset(current); return savePreset(current, graphic); });
     selectedBase = JSON.stringify(graphic); status.textContent = 'Preset saved. On-air graphics stay as published.'; refreshLibrary(); presets.value = graphic.id; setBusy();
@@ -72,11 +88,30 @@ export function mountBroadcastStudio(app) {
   const tabs = node('div', '', previewPanel, 'studio-preview-tabs');
   const draftTab = action(tabs, 'Draft preview', () => { previewLive = false; refreshPreview(); }), liveTab = action(tabs, 'On-air output', () => { previewLive = true; refreshPreview(); });
   const monitor = node('div', '', previewPanel, 'studio-monitor'), canvas = createBroadcastCanvas(monitor, { preview: true });
+  const stingerTools = node('div', '', previewPanel, 'studio-stinger-tools'), cutPoint = node('p', '', stingerTools, 'studio-cut-point'), stingerActions = node('div', '', stingerTools, 'studio-actions');
+  action(stingerActions, 'Replay animation', () => { validateGraphic(readForm()); previewStartedAt = appNow(); previewLive = false; refreshPreview(); });
+  const exportVideo = action(stingerActions, 'Download OBS stinger', async () => {
+    const graphic = validateGraphic(readForm()); exportController = new AbortController(); const controller = exportController; setBusy();
+    try {
+      const { exportStinger } = await import('./stinger-export.js');
+      const blob = await exportStinger(graphic, { signal: controller.signal, onProgress: message => { exportProgress.textContent = message; } });
+      controller.signal.throwIfAborted();
+      const filename = `courtside-${graphic.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) || 'logo'}-cut-${stingerTiming(graphic.durationMs).cutPointMs}ms.webm`;
+      download(blob, filename); exportProgress.textContent = `Downloaded. In OBS, use the cut time in the filename (${stingerTiming(graphic.durationMs).cutPointMs} ms).`;
+    } catch (error) { exportProgress.textContent = controller.signal.aborted ? 'Video export cancelled.' : 'Export failed. ' + (error.message || 'Try again in Chrome or Edge.'); }
+    finally { exportController = null; setBusy(); }
+  });
+  const cancelExport = action(stingerActions, 'Cancel export', () => exportController?.abort());
+  const exportProgress = node('p', '', stingerTools, 'studio-export-progress'); exportProgress.setAttribute('role', 'status');
+  node('p', 'Download a silent, transparent 1280 × 720 WebM at 30 fps. Export runs on this device and loads a 31 MB encoder the first time. Chrome or Edge is recommended.', stingerTools, 'studio-help');
+  const notices = node('a', 'Video encoder licenses and source', stingerTools, 'studio-help'); notices.href = '/third-party/ffmpeg.txt'; notices.target = '_blank'; notices.rel = 'noopener';
+  node('p', 'In OBS: Scene Transitions → + → Stinger → select the WebM → Transition Point Type: Time → enter the cut time shown above. Use Preview Transition to check the scene change. Take live plays a browser graphic; OBS uses the downloaded video to switch scenes.', stingerTools, 'studio-help');
   const liveStatus = node('p', '', previewPanel, 'studio-live-status');
   const hides = node('div', '', previewPanel, 'studio-actions');
   action(hides, 'Hide lower third', async () => { await change(current => ({ ...current, live: { ...current.live, lower: null } })); status.textContent = 'Lower third hidden.'; }, 'hide-live');
   action(hides, 'Hide banner', async () => { await change(current => ({ ...current, live: { ...current.live, ticker: null } })); status.textContent = 'Banner hidden.'; }, 'hide-live');
-  action(hides, 'Clear all graphics', async () => { await change(current => ({ ...current, live: { lower: null, ticker: null } })); status.textContent = 'All graphics are off air.'; }, 'hide-live');
+  action(hides, 'Stop stinger', async () => { await change(current => ({ ...current, live: { ...current.live, stinger: null } })); status.textContent = 'Stinger stopped.'; }, 'hide-live');
+  action(hides, 'Clear all graphics', async () => { await change(current => ({ ...current, live: initialStudio().live })); status.textContent = 'All graphics are off air.'; }, 'hide-live');
   const url = field('OBS Browser Source URL', 'input', previewPanel); url.readOnly = true; url.value = outputUrl; url.parentElement.classList.add('studio-output-url');
   node('p', 'Use a 1920 × 1080 OBS Browser Source. Sign in through OBS Interact for shared data. This source contains graphics only; add the scoreboard as a separate source when needed.', previewPanel, 'studio-help');
   const library = node('section', '', previewColumn, 'studio-library'); node('h2', 'Saved presets', library);
@@ -109,6 +144,7 @@ export function mountBroadcastStudio(app) {
   function setBusy() {
     for (const input of app.querySelectorAll('button, input:not([readonly]), select, textarea')) input.disabled = busy;
     load.disabled = remove.disabled = busy || !presets.value;
+    exportVideo.disabled = busy || !!exportController; cancelExport.disabled = !exportController;
   }
   function checkPreset(current) {
     if (selectedBase !== null && JSON.stringify(current.presets.find(preset => preset.id === draft.id)) !== selectedBase) throw new Error('This saved preset changed elsewhere. Reload it before saving your draft over it.');
@@ -122,20 +158,21 @@ export function mountBroadcastStudio(app) {
     finally { busy = false; setBusy(); if (trigger?.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true }); }
   }
   function readForm() {
-    return { ...draft, type: type.value, title: title.value, subtitle: subtitle.value, body: body.value, image: getImage(), accent: accent.value, durationMs: Math.round(Number(duration.value) * 1000), speed: Number(speed.value), recap: { homeName: home.value, awayName: away.value, homeScore: Number(homeScore.value), awayScore: Number(awayScore.value), label: scoreLabel.value } };
+    return { ...draft, type: type.value, title: title.value, subtitle: subtitle.value, body: body.value, image: getImage(), accent: accent.value, durationMs: Math.round(Number(duration.value) * 1000), speed: Number(speed.value), stinger: { source: logoSource.value, style: stingerStyle.value }, recap: { homeName: home.value, awayName: away.value, homeScore: Number(homeScore.value), awayScore: Number(awayScore.value), label: scoreLabel.value } };
   }
-  function updatePreview() { previewLive = false; refreshPreview(); }
+  function updatePreview() { previewStartedAt = null; previewLive = false; refreshPreview(); }
   function refreshPreview() {
     draftTab.setAttribute('aria-pressed', String(!previewLive)); liveTab.setAttribute('aria-pressed', String(previewLive)); monitor.classList.toggle('live-monitor', previewLive);
     const now = appNow();
     if (previewLive) canvas.update(data, now);
     else {
       try {
-        const graphic = readForm(), preview = initialStudio(); preview.live[graphic.type === 'marquee' ? 'ticker' : 'lower'] = { id: 'draft', graphic, startedAt: 0, endsAt: null }; canvas.update(preview, now);
+        const graphic = readForm(), preview = initialStudio(), playing = graphic.type === 'stinger' && previewStartedAt !== null;
+        preview.live[graphicLayer(graphic)] = { id: playing ? `preview-${previewStartedAt}` : 'draft', graphic, startedAt: playing ? previewStartedAt : 0, endsAt: playing ? previewStartedAt + graphic.durationMs : null }; canvas.update(preview, now);
+        if (graphic.type === 'stinger') cutPoint.textContent = `OBS cut time: ${stingerTiming(graphic.durationMs).cutPointMs} ms · Fully covered during the middle 30% of the transition.`;
       } catch { /* Keep the preceding preview while an image is being prepared. */ }
     }
-    const lower = activeCue(data.live.lower, now), ticker = activeCue(data.live.ticker, now);
-    liveStatus.textContent = `Lower third: ${lower ? lower.graphic.title : 'Off air'} · Banner: ${ticker ? ticker.graphic.title : 'Off air'}`;
+    refreshLiveStatus(now);
   }
   function refreshLibrary() {
     const selected = presets.value; presets.replaceChildren(); node('option', 'Choose a saved preset', presets).value = '';
@@ -146,27 +183,62 @@ export function mountBroadcastStudio(app) {
     scoreSource.replaceChildren(); node('option', 'Current game', scoreSource).value = 'current';
     try { const tournament = readTournament(storage); for (const match of tournament.matches.filter(match => match.status === 'final')) { const home = tournament.teams.find(team => team.id === match.homeId), away = tournament.teams.find(team => team.id === match.awayId); node('option', `${home.name} vs ${away.name} · ${match.id}`, scoreSource).value = match.id; } } catch { /* Manual score entry remains available. */ }
   }
+  function logoChoices() {
+    const choices = [];
+    try { for (const team of readTournament(storage).teams) if (team.logo) choices.push({ value: 'team-' + team.id, name: team.name, image: team.logo, label: team.name + ' · Team directory' }); } catch { /* Upload remains available. */ }
+    try { const game = readGame(storage); for (const side of ['A', 'B']) { const team = game.teams[side]; if (team.logo) choices.push({ value: 'game-' + side, name: team.name, image: team.logo, label: team.name + ' · Current game' }); } } catch { /* Upload remains available. */ }
+    return choices;
+  }
+  function refreshLogoChoices() {
+    const selected = teamSource.value; teamSource.replaceChildren(); node('option', 'Choose a team with a logo', teamSource).value = '';
+    for (const choice of logoChoices()) node('option', choice.label, teamSource).value = choice.value;
+    if ([...teamSource.options].some(option => option.value === selected)) teamSource.value = selected;
+  }
+  function refreshImage(image) {
+    imageArea.replaceChildren();
+    getImage = imageUpload(imageArea, type.value === 'stinger' ? STINGER_SOURCES[logoSource.value] : 'Photo / sponsor logo', image, () => { updatePreview(); if (type.value === 'stinger') void useLogoColor().catch(error => { status.textContent = error.message; }); });
+  }
+  async function useLogoColor() {
+    const source = getImage(), generation = ++paletteGeneration;
+    if (!source) throw new Error('Choose or upload a logo first.');
+    const palette = await loadLogoPalette(source);
+    if (generation !== paletteGeneration || type.value !== 'stinger' || getImage() !== source) return;
+    if (palette) { accent.value = '#' + palette.brand.map(channel => channel.toString(16).padStart(2, '0')).join(''); updatePreview(); }
+  }
+  function refreshLiveStatus(now) {
+    const lower = activeCue(data.live.lower, now), ticker = activeCue(data.live.ticker, now), stinger = data.live.stinger;
+    liveStatus.textContent = `Lower third: ${lower ? lower.graphic.title : 'Off air'} · Banner: ${ticker ? ticker.graphic.title : 'Off air'} · Stinger: ${stinger && now < stinger.startedAt ? 'Queued' : activeCue(stinger, now) ? stinger.graphic.title : 'Off air'}`;
+  }
   function selectDraft(graphic) {
+    paletteGeneration++; previewStartedAt = null;
     draft = { ...newGraphic(graphic.type, graphic.id), ...structuredClone(graphic) }; const scores = draft.recap || newGraphic().recap;
     selectedBase = data.presets.some(preset => preset.id === draft.id) ? JSON.stringify(data.presets.find(preset => preset.id === draft.id)) : null;
     type.value = draft.type; title.value = draft.title; subtitle.value = draft.subtitle; body.value = draft.body; accent.value = draft.accent; duration.value = draft.durationMs / 1000;
+    const isStinger = draft.type === 'stinger'; stingerFields.hidden = stingerTools.hidden = !isStinger;
+    editorHelp.textContent = isStinger ? 'Preview the animation or download an OBS transition. Take live queues a full-screen browser cue with a 2 second lead. Stingers end automatically; Stop stinger clears one early.' : 'Edit and preview first. Take live publishes a snapshot. Use 0 seconds to hold a graphic until you hide it. A scrolling banner can run beside another graphic. Keep copy short; the preview shows the on-air line limits.';
+    logoSource.value = draft.stinger?.source || 'league'; stingerStyle.value = draft.stinger?.style || 'sweep'; teamRow.hidden = logoSource.value !== 'team';
+    duration.parentElement.querySelector('span').textContent = isStinger ? 'Stinger duration (seconds)' : 'Display time (seconds; 0 = hold)';
+    duration.setAttribute('aria-label', isStinger ? 'Stinger duration (seconds)' : 'Display time (seconds; 0 = hold)');
+    duration.min = isStinger ? 1.5 : 0; duration.max = isStinger ? 4 : 120; duration.step = isStinger ? .1 : 1; body.parentElement.hidden = isStinger;
     for (const option of [...speed.options]) if (option.dataset.custom) option.remove();
     if (![...speed.options].some(option => Number(option.value) === draft.speed)) { const option = node('option', `Custom (${draft.speed} px/s)`, speed); option.value = draft.speed; option.dataset.custom = 'true'; }
     speed.value = draft.speed;
     home.value = scores.homeName; away.value = scores.awayName; homeScore.value = scores.homeScore; awayScore.value = scores.awayScore; scoreLabel.value = scores.label;
     recap.hidden = draft.type !== 'recap'; speed.parentElement.hidden = draft.type !== 'marquee'; body.required = draft.type === 'marquee'; title.maxLength = draft.type === 'marquee' ? 32 : 100; body.maxLength = draft.type === 'marquee' ? 600 : 280;
-    imageArea.hidden = ['recap', 'marquee'].includes(draft.type); imageArea.replaceChildren(); getImage = imageUpload(imageArea, 'Photo / sponsor logo', draft.image, updatePreview);
-    scoreChoices(); presets.value = data.presets.some(preset => preset.id === draft.id) ? draft.id : ''; setBusy(); previewLive = false; refreshPreview();
+    imageArea.hidden = ['recap', 'marquee'].includes(draft.type); refreshImage(draft.image);
+    scoreChoices(); refreshLogoChoices(); presets.value = data.presets.some(preset => preset.id === draft.id) ? draft.id : ''; setBusy(); previewLive = false; refreshPreview();
   }
+  logoSource.onchange = () => { paletteGeneration++; refreshImage(''); teamRow.hidden = logoSource.value !== 'team'; refreshLogoChoices(); updatePreview(); };
   type.onchange = () => selectDraft(newGraphic(type.value));
   presets.onchange = setBusy; form.onsubmit = event => { event.preventDefault(); };
-  form.addEventListener('input', event => { if (event.target !== type) updatePreview(); });
+  form.addEventListener('input', event => { if (event.target === accent) paletteGeneration++; if (event.target !== type) updatePreview(); });
   window.addEventListener('storage', event => {
+    if (['basketball_modular_v1', 'basketball_tournament_v1', null].includes(event.key)) refreshLogoChoices();
     if (![STUDIO_KEY, null].includes(event.key)) return;
     try { const latest = readStudio(storage); if (JSON.stringify(latest) === JSON.stringify(data)) return; data = latest; refreshLibrary(); refreshPreview(); status.textContent = 'Studio updated from another view. Your draft is preserved.'; }
     catch (error) { status.textContent = error.message; }
   });
   try { data = readStudio(storage); } catch (error) { status.textContent = error.message; }
   refreshLibrary(); selectDraft(draft);
-  setInterval(() => { canvas.tick(appNow()); const lower = activeCue(data.live.lower, appNow()), ticker = activeCue(data.live.ticker, appNow()); liveStatus.textContent = `Lower third: ${lower ? lower.graphic.title : 'Off air'} · Banner: ${ticker ? ticker.graphic.title : 'Off air'}`; }, 250);
+  setInterval(() => { canvas.tick(appNow()); refreshLiveStatus(appNow()); }, 250);
 }

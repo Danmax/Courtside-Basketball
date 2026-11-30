@@ -160,6 +160,7 @@ Open **Broadcast studio** in the navigation (`/?view=studio`). An approved opera
 | Game hashtags | Game hashtags and a call to join the conversation |
 | Upcoming event | Event name, date/time text, venue/details and optional image |
 | Custom message | Headline, subtitle, message and optional image |
+| Logo stinger transition | League, tournament or team logo with a full-screen animation and transparent WebM export |
 
 Use **Draft preview** while editing and **On-air output** to inspect what is published. Typing, pressing Enter, saving a preset or editing a saved preset never publishes it. **Take live** captures a new snapshot and starts its timestamp-based display time. Choose 5–120 seconds, or **0** to hold until hidden. One lower third and one scrolling banner can be live together. **Hide lower third**, **Hide banner** and **Clear all graphics** are independent of the game clocks and scoreboard. Reduced motion disables slides and scrolling while keeping the message visible.
 
@@ -171,7 +172,21 @@ Up to **40 presets** and **3 MB** of studio data are supported. Photos/logos use
 
 The new additive database table requires the existing application database user to retain CREATE permission. Startup creates only its singleton row if absent; initialization never rewrites existing game, tournament, account or studio content. Shared saves retain revision conflict detection, transaction locking and mutation receipts. Failed saves do not appear on air or fall back to local writes. Output expiry is projected from timestamps without writing expired cues back to storage. Shared clients keep the existing one-second polling cadence.
 
-Automated Chrome checks cover all eight templates, separate draft/live content, concurrent marquee/lower-third layers, images, timestamps, backup/recovery, stale presets, failed saves, shared output, mobile operator layout and 720p geometry. HTTP checks verify viewer write rejection; isolated MySQL checks cover persistence, additive initialization and competing game/studio writes. Application-specific OBS/PRISM capture still needs a live check.
+Automated Chrome checks cover the studio templates, separate draft/live content, concurrent marquee/lower-third layers, images, timestamps, backup/recovery, stale presets, failed saves, shared output, mobile operator layout and 720p geometry. HTTP checks verify viewer write rejection; isolated MySQL checks cover persistence, additive initialization and competing game/studio writes. Application-specific OBS/PRISM capture still needs a live check.
+
+### Logo stinger transitions
+
+In **Broadcast studio → Template → Logo stinger transition**, choose **League logo**, **Tournament logo** or **Team logo**. League/tournament logos are uploaded in this editor and retained in saved presets. For a team, **Team logo from → Use team logo** copies a logo from the team directory or current game; direct upload is also available. Presets and published cues keep their image snapshots when the directory changes. No tournament/game metadata is rewritten.
+
+Choose **Diagonal sweep**, **Split doors** or **Circle reveal**, a title, optional subtitle and **1.5–4 seconds** in 0.1 second steps. Uploads/team selection derive the accent from the logo; **Use logo colors** reapplies it after manual edits. Background/text and logo backings use the existing contrast palette. The initial preview shows the fully covered frame; **Replay animation** plays it once. Editing returns to that still frame. Save presets to reuse each identity/style. Existing studio backups remain readable; imported stingers always start off air.
+
+**Download OBS stinger** renders a silent **1280×720, 30 fps, VP8 WebM with alpha** on the operator's device. It loads the self-hosted single-thread [ffmpeg.wasm](https://ffmpegwasm.netlify.app/docs/getting-started/usage/) encoder (~31 MB) only when exporting; the game desk and graphics output never load the encoder. The export has transparent first/last frames and a fully opaque middle 30%. The displayed cut time is halfway through the clip (default **1200 ms** for 2.4 seconds), also included in the filename. Export can be cancelled; it neither saves nor publishes graphics. Chrome/Edge is recommended; device memory, WebAssembly and browser download support are required.
+
+In OBS, add **Scene Transitions → + → Stinger**, choose the downloaded WebM, select **Transition Point Type: Time**, and enter that cut time in milliseconds. Use **Preview Transition** to check it with your scenes. The video covers the scene cut, following [OBS's stinger timing model](https://obsproject.com/kb/track-matte-stinger-transitions); native OBS/PRISM playback still needs an application check.
+
+**Take live** queues the browser-source stinger with a two-second lead for shared clients. Its full-screen layer temporarily covers lower thirds/banners while their own timers continue; expiry reveals any still-active graphics. **Stop stinger** leaves other graphics intact; **Clear all graphics** clears every layer. Shared clients use the existing one-second polling, so a delayed/disconnected client joins at the current animation time or skips an expired cue. Browser cues do not trigger OBS scene changes; use the downloaded video as the native transition. Reduced-motion browser output shows a stationary logo card for the cue's duration. Output remains read-only and never modifies game clocks, scores or rosters.
+
+Automated checks cover logo sources/styles, timestamp synchronization/expiry, no late replay, preset/backup compatibility, cancellation and actual WebM decoding (dimensions, duration, transparent endpoints and an opaque cut frame). Encoder dependency versions and license/source notices are recorded in `public/third-party/ffmpeg.txt`.
 
 ## OBS player scoring highlights
 

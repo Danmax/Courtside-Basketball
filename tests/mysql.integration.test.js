@@ -25,7 +25,8 @@ test('real MySQL persists both datasets, serializes competing saves and rolls ba
     const invalid = structuredClone(first); invalid.teams.A.score = -1;
     await assert.rejects(database.write({ ...request, value: invalid, revision: 1, mutationId: crypto.randomUUID() })); assert.equal((await database.read()).revision, 1);
     await database.initialize(); assert.deepEqual(await database.read(), current); assert.equal(await database.read(1), null);
-    const studio = publishGraphic(initialStudio(), { ...newGraphic('presenter'), title: 'Jamie Rivera' }, 1000);
+    const lower = publishGraphic(initialStudio(), { ...newGraphic('presenter'), title: 'Jamie Rivera' }, 1000);
+    const studio = publishGraphic(lower, { ...newGraphic('stinger'), title: 'League finals', image: 'data:image/png;base64,iVBORw0KGgo=' }, 3000);
     const studioInput = { key: STUDIO_KEY, value: studio, revision: 1, mutationId: crypto.randomUUID() };
     const published = await database.write(studioInput); assert.deepEqual(published.game, current.game); assert.equal(published.tournament, current.tournament); assert.equal(published.studio.live.lower.graphic.title, 'Jamie Rivera');
     assert.equal((await database.write(studioInput)).revision, 2);

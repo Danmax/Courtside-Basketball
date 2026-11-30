@@ -33,6 +33,8 @@ test('public pages and assets bypass account database checks while APIs still va
   t.after(() => rm(directory, { recursive: true, force: true }));
   await writeFile(join(directory, 'index.html'), '<h1>Courtside</h1>');
   await writeFile(join(directory, 'test.js'), 'console.log("Courtside");');
+  await writeFile(join(directory, 'encoder.wasm'), Buffer.from([0, 97, 115, 109]));
+  await writeFile(join(directory, 'license.txt'), 'Encoder license');
   let sessionChecks = 0;
   const config = { origin: 'http://localhost', production: false, adminPassword: 'operator-test-password-123', emailAuth: { hosts: [], apiKey: 'fake', from: 'sender@example.com' } };
   const database = { hostAccounts: { async session() { sessionChecks++; throw new Error('Database offline'); } } };
@@ -46,6 +48,8 @@ test('public pages and assets bypass account database checks while APIs still va
     assert.equal(response.status, 200); assert.match(await response.text(), /Courtside/);
   }
   assert.equal(sessionChecks, 0);
+  const wasm = await fetch(base + '/encoder.wasm'); assert.equal(wasm.status, 200); assert.equal(wasm.headers.get('content-type'), 'application/wasm');
+  const license = await fetch(base + '/license.txt'); assert.equal(license.status, 200); assert.equal(license.headers.get('content-type'), 'text/plain; charset=utf-8');
   const response = await fetch(base + '/api/state', { headers: { Cookie: cookie } });
   assert.equal(response.status, 503); assert.equal(sessionChecks, 1);
 });
@@ -108,7 +112,8 @@ test('studio publication requires operator access and viewers can only read the 
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
   const base = `http://127.0.0.1:${server.address().port}`, auth = createAuth(config);
   const viewer = auth.issue('viewer').split(';')[0], operator = auth.issue('operator').split(';')[0];
-  const studio = publishGraphic(savePreset(initialStudio(), { ...newGraphic(), title: 'Unpublished preset' }), { ...newGraphic(), title: '<Jamie Rivera>' }, 1000);
+  const lower = publishGraphic(savePreset(initialStudio(), { ...newGraphic(), title: 'Unpublished preset' }), { ...newGraphic(), title: '<Jamie Rivera>' }, 1000);
+  const studio = publishGraphic(lower, { ...newGraphic('stinger'), title: 'League finals', image: 'data:image/png;base64,iVBORw0KGgo=' }, 3000);
   const input = { key: STUDIO_KEY, value: studio, revision: 0, mutationId: crypto.randomUUID() };
   const save = (cookie, origin = config.origin) => fetch(base + '/api/state', { method: 'PUT', headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
   assert.equal((await save(viewer)).status, 403); assert.equal(state.studio, null);
@@ -117,6 +122,7 @@ test('studio publication requires operator access and viewers can only read the 
   const read = await fetch(base + '/api/state', { headers: { Cookie: viewer } }); assert.equal(read.status, 200);
   const visible = (await read.json()).state.studio;
   assert.equal(visible.live.lower.graphic.title, '<Jamie Rivera>'); assert.deepEqual(visible.presets, []);
+  assert.equal(visible.live.stinger.graphic.title, 'League finals');
   const operatorRead = await fetch(base + '/api/state', { headers: { Cookie: operator } });
   assert.equal((await operatorRead.json()).state.studio.presets[0].title, 'Unpublished preset');
   assert.equal(state.game, null); assert.equal(state.tournament, null);

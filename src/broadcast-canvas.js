@@ -3,6 +3,8 @@ import { node } from './ui.js';
 import { activeCue, GRAPHIC_TYPES, initialStudio } from './broadcast-studio.js';
 import { teamPalette, colorCss } from './team-palette.js';
 import { loadLogoPalette } from './team-palette-theme.js';
+import { prepareStinger, drawStinger } from './stinger-renderer.js';
+import { stingerTiming } from './stinger.js';
 
 export function createBroadcastCanvas(container, { preview = false } = {}) {
   const canvas = node('div', '', container, 'broadcast-canvas'); canvas.setAttribute('aria-label', preview ? 'Graphic preview' : 'Live broadcast graphics');
@@ -11,6 +13,32 @@ export function createBroadcastCanvas(container, { preview = false } = {}) {
     element.setAttribute('aria-live', 'polite'); element.setAttribute('aria-atomic', 'true');
     return [layer, { element, id: null, signature: '', timer: null }];
   }));
+  const stinger = node('canvas', '', canvas, 'broadcast-stinger'); stinger.width = 1920; stinger.height = 1080; stinger.hidden = true; stinger.setAttribute('role', 'img');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let stingerSignature = '', lastStingerCue = null, prepared = null, animation = 0, clock = { now: 0, at: 0 }, destroyed = false;
+  const currentTime = () => clock.now + performance.now() - clock.at;
+  function frame() {
+    cancelAnimationFrame(animation); animation = 0;
+    const now = currentTime(), cue = activeCue(state.live.stinger, now);
+    if (!cue || !prepared) { stinger.hidden = true; return; }
+    stinger.hidden = false;
+    const elapsed = cue.endsAt === null ? stingerTiming(cue.graphic.durationMs).cutPointMs : now - cue.startedAt;
+    drawStinger(stinger, cue.graphic, elapsed, prepared, { reducedMotion: motion.matches });
+    if (cue.endsAt !== null) animation = requestAnimationFrame(frame);
+  }
+  function refreshStinger(now) {
+    const cue = activeCue(state.live.stinger, now), signature = cue === lastStingerCue ? stingerSignature : cue ? JSON.stringify(cue) : '';
+    lastStingerCue = cue;
+    if (signature !== stingerSignature) {
+      stingerSignature = signature; prepared = null; stinger.hidden = true; cancelAnimationFrame(animation);
+      if (cue?.graphic.image) {
+        stinger.setAttribute('aria-label', `Stinger: ${cue.graphic.title}`);
+        void prepareStinger(cue.graphic).then(result => {
+          if (!destroyed && stingerSignature === signature) { prepared = result; frame(); }
+        }).catch(() => { /* Invalid/undecodable logos never cover the broadcast. */ });
+      }
+    } else if (cue && prepared && !animation) frame();
+  }
   const resize = new ResizeObserver(() => {
     const width = container.clientWidth, height = container.clientHeight;
     const scale = Math.min(width / 1920, height / 1080);
@@ -52,6 +80,7 @@ export function createBroadcastCanvas(container, { preview = false } = {}) {
     if (graphic.body) node('p', graphic.body, copy, 'broadcast-graphic-body');
   }
   function refresh(now, changed = false) {
+    clock = { now, at: performance.now() }; refreshStinger(now);
     canvas.classList.toggle('has-ticker', !!activeCue(state.live.ticker, now));
     for (const layer of ['lower', 'ticker']) {
       const target = layers[layer], cue = activeCue(state.live[layer], now);
@@ -73,6 +102,6 @@ export function createBroadcastCanvas(container, { preview = false } = {}) {
   }
   return {
     update(next, now) { state = next; refresh(now, true); }, tick(now) { refresh(now); },
-    destroy() { resize.disconnect(); for (const layer of Object.values(layers)) clearTimeout(layer.timer); canvas.remove(); },
+    destroy() { destroyed = true; cancelAnimationFrame(animation); resize.disconnect(); for (const layer of Object.values(layers)) clearTimeout(layer.timer); canvas.remove(); },
   };
 }

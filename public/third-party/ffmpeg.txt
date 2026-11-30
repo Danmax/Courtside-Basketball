@@ -1,0 +1,24 @@
+Courtside browser video export — third-party notices
+
+@ffmpeg/ffmpeg 0.12.15 — Copyright (c) Jerome Wu — MIT
+Source and license:
+https://github.com/ffmpegwasm/ffmpeg.wasm
+https://github.com/ffmpegwasm/ffmpeg.wasm/blob/v12.15/LICENSE
+
+@ffmpeg/core 0.12.10 — FFmpeg WebAssembly single-thread core — GPL-2.0-or-later
+Includes FFmpeg 5.1.4, Copyright (c) 2000–2023 the FFmpeg developers,
+and libvpx 1.13.1, Copyright (c) the WebM project authors (BSD).
+The core is distributed as an unmodified, separately loaded WebAssembly asset.
+Upstream source, build scripts, dependencies and release sources:
+https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v12.15
+https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v12.15/build
+https://github.com/FFmpeg/FFmpeg/tree/n5.1.4
+https://github.com/webmproject/libvpx/tree/v1.13.1
+License texts:
+https://github.com/FFmpeg/FFmpeg/blob/n5.1.4/COPYING.GPLv2
+https://github.com/webmproject/libvpx/blob/v1.13.1/LICENSE
+
+These components are provided without warranty. Their licenses apply to the
+respective components. See the upstream repository for the complete core build,
+including licenses for other libraries compiled into the distributed core.
+Bundled license texts: ffmpeg-wasm-MIT.txt, ffmpeg-GPL-2.0.txt, libvpx-BSD.txt.
