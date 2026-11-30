@@ -192,6 +192,27 @@ In OBS, add **Scene Transitions → + → Stinger**, choose the downloaded WebM,
 
 Automated checks cover logo sources/styles, timestamp synchronization/expiry, no late replay, preset/backup compatibility, cancellation and actual WebM decoding (dimensions, duration, transparent endpoints and an opaque cut frame). Encoder dependency versions and license/source notices are recorded in `public/third-party/ffmpeg.txt`.
 
+## Event soundboard and OBS effects
+
+Open **Soundboard** (`/?view=soundboard`) for a sampler-style 4×4 pad bank with 16 built-in synthesized sound cues and matching animated emotes. Click/tap a pad or use its displayed keyboard key. One cue plays at a time; a new pad replaces the previous local sound. Scoring, clocks and officiating remain in the game desk. Pads are manual presentation effects.
+
+| Keys | Events |
+| --- | --- |
+| 1, 2, 3, 4 | Score, 3 Pointer, Defense, Traveling |
+| Q, W, E, R | Slam dunk, Big block, Steal, And one |
+| A, S, D, F | Applause, Air horn, Buzzer, Whistle |
+| Z, X, C, V | Timeout, Get loud, Swish, Winner |
+
+The display shows the last pad, audio readiness and a real audio waveform. **Master volume** and **Mute/Unmute** persist with studio data and apply to the local monitor and effects output. Muted pads still show emotes. **Stop all / Esc** immediately stops the local sound and clears any published event cue. If a save is pending, Stop all clears its eventual cue as soon as that save completes. Keyboard pads ignore editable controls, repeated keydown events and browser modifier shortcuts; the keyboard toggle disables pad shortcuts. First playback needs a user gesture in browsers that restrict autoplay.
+
+By default pads preview on the operator's device. Select **Send pads to OBS** to publish a timestamped cue with a 1.5 second lead using the existing shared storage connection. A failed save does not publish or play that requested cue; it shows the error. Only operators can publish or change settings. Volume/mute changes synchronize independently of the send checkbox. This shares the existing event space with all connected hosts/viewers; there is no organization isolation.
+
+Add `https://courtside.frowear.com/?view=effects&storage=shared` as a separate **1920×1080 OBS Browser Source**. Use OBS **Interact** to sign in with viewer access and click **Enable event audio** if shown. Enable **Control audio via OBS** in the Browser Source properties so its sound is routed through the [OBS audio mixer](https://obsproject.com/blog/progress-report-september-2019). Avoid capturing the operator's local monitor sound a second time through desktop audio. Keep the scoreboard, lower thirds and event effects as separate sources. The board supplies the source URL, including shared/local mode; local mode synchronizes only within one browser profile.
+
+The effects view is transparent and read-only. It projects finite cue timestamps, shows the remaining emote when joining mid-cue, and does not replay an already-started audio cue on load/reconnect. Late audio (over 750 ms after the start) is skipped; shared polling remains once per second. Refreshing/reopening a source may require enabling audio again. Reduced-motion output holds a stationary emote until its scheduled expiry. Native OBS audio/capture still needs an application check.
+
+Soundboard settings and its single published cue live in the existing studio record; there is no database schema change. Older studio data/backups receive safe defaults. **Export studio** includes soundboard settings; **Import studio backup** always clears the audio cue along with on-air graphics. Browser checks cover all pads, actual offline audio rendering/peak bounds, mute/volume, keyboard input, phone geometry, synchronization, failed saves, stop during pending saves and viewer output. Custom sample uploads and MIDI hardware control are not included in this first pad bank.
+
 ## OBS player scoring highlights
 
 Use `https://courtside.frowear.com/?view=overlay&storage=shared` as an OBS Browser Source. Match the source dimensions to your canvas (1920×1080 or 1280×720); the background remains transparent. Use OBS **Interact** to sign in with viewer access when needed. For same-browser device-only games, use `/?view=overlay&storage=local`; OBS uses its own browser profile, so browser-local games are not shared with an external controller. Shared storage is the cross-device option.

@@ -16,7 +16,10 @@ async function mount() {
   const { initializeAppStorage, showStorageStartupError } = await import('./app-storage.js');
   try {
     if (await initializeAppStorage() === false) return;
-    if (view === 'studio' || view === 'lowerthirds') {
+    if (view === 'soundboard' || view === 'effects') {
+      const { mountSoundboard, mountEffectsOutput } = await import('./soundboard-view.js');
+      if (view === 'soundboard') mountSoundboard(app); else mountEffectsOutput(app);
+    } else if (view === 'studio' || view === 'lowerthirds') {
       const { mountBroadcastStudio, mountBroadcastOutput } = await import('./broadcast-studio-view.js');
       if (view === 'studio') mountBroadcastStudio(app); else mountBroadcastOutput(app);
     } else if (view === 'tournament' || view === 'organizer') {

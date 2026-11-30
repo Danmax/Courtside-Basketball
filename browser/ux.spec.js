@@ -18,7 +18,7 @@ test('navigation identifies the current page, scrolls on phones, and keeps displ
     expect(new Set(tops).size).toBe(1); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     const active = await nav.locator('[aria-current=page]').boundingBox(); expect(active.x).toBeGreaterThanOrEqual(0); expect(active.x + active.width).toBeLessThanOrEqual(width);
     const summary = page.locator('.display-menu > summary'); await summary.focus(); await page.keyboard.press('Enter');
-    const menu = page.locator('.display-menu-panel'); await expect(menu).toBeVisible(); await expect(menu.getByRole('link')).toHaveCount(4);
+    const menu = page.locator('.display-menu-panel'); await expect(menu).toBeVisible(); await expect(menu.getByRole('link')).toHaveCount(5);
     await expect(menu.getByRole('link', { name: 'Studio graphics', exact: true })).toHaveAttribute('href', /view=lowerthirds/);
     for (const link of await menu.getByRole('link').all()) { await expect(link).toHaveAttribute('target', '_blank'); await expect(link).toHaveAttribute('rel', 'noopener'); }
     await page.keyboard.press('Escape'); await expect(menu).not.toBeVisible(); await expect(summary).toBeFocused(); expect(await raw(page)).toBe(before);

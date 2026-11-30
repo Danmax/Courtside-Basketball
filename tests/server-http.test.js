@@ -114,6 +114,7 @@ test('studio publication requires operator access and viewers can only read the 
   const viewer = auth.issue('viewer').split(';')[0], operator = auth.issue('operator').split(';')[0];
   const lower = publishGraphic(savePreset(initialStudio(), { ...newGraphic(), title: 'Unpublished preset' }), { ...newGraphic(), title: '<Jamie Rivera>' }, 1000);
   const studio = publishGraphic(lower, { ...newGraphic('stinger'), title: 'League finals', image: 'data:image/png;base64,iVBORw0KGgo=' }, 3000);
+  studio.soundboard.cue = { id: 'score-cue', padId: 'score', startedAt: 5000, endsAt: 6500 };
   const input = { key: STUDIO_KEY, value: studio, revision: 0, mutationId: crypto.randomUUID() };
   const save = (cookie, origin = config.origin) => fetch(base + '/api/state', { method: 'PUT', headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
   assert.equal((await save(viewer)).status, 403); assert.equal(state.studio, null);
@@ -123,6 +124,7 @@ test('studio publication requires operator access and viewers can only read the 
   const visible = (await read.json()).state.studio;
   assert.equal(visible.live.lower.graphic.title, '<Jamie Rivera>'); assert.deepEqual(visible.presets, []);
   assert.equal(visible.live.stinger.graphic.title, 'League finals');
+  assert.equal(visible.soundboard.cue.padId, 'score');
   const operatorRead = await fetch(base + '/api/state', { headers: { Cookie: operator } });
   assert.equal((await operatorRead.json()).state.studio.presets[0].title, 'Unpublished preset');
   assert.equal(state.game, null); assert.equal(state.tournament, null);

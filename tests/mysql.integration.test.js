@@ -27,6 +27,7 @@ test('real MySQL persists both datasets, serializes competing saves and rolls ba
     await database.initialize(); assert.deepEqual(await database.read(), current); assert.equal(await database.read(1), null);
     const lower = publishGraphic(initialStudio(), { ...newGraphic('presenter'), title: 'Jamie Rivera' }, 1000);
     const studio = publishGraphic(lower, { ...newGraphic('stinger'), title: 'League finals', image: 'data:image/png;base64,iVBORw0KGgo=' }, 3000);
+    studio.soundboard.cue = { id: 'sound-cue', padId: 'score', startedAt: 5000, endsAt: 6500 };
     const studioInput = { key: STUDIO_KEY, value: studio, revision: 1, mutationId: crypto.randomUUID() };
     const published = await database.write(studioInput); assert.deepEqual(published.game, current.game); assert.equal(published.tournament, current.tournament); assert.equal(published.studio.live.lower.graphic.title, 'Jamie Rivera');
     assert.equal((await database.write(studioInput)).revision, 2);

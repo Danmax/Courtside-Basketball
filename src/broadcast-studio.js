@@ -1,4 +1,5 @@
 import { validateImage } from './profiles.js';
+import { initialSoundboard, validateSoundboard } from './event-sounds.js';
 export const STUDIO_KEY = 'courtside_broadcast_studio_v1';
 export const MAX_STUDIO_BYTES = 3 * 1024 * 1024;
 export const GRAPHIC_TYPES = {
@@ -17,7 +18,7 @@ function text(value, label, limit, required = false, multiline = false) {
   if (typeof value !== 'string' || value.trim().length > limit || (required && !value.trim())) fail(`${label} ${required ? 'is required and ' : ''}must be at most ${limit} characters.`);
   return multiline ? value.trim() : value.trim().replace(/\s+/g, ' ');
 }
-export const initialStudio = () => ({ version: 1, presets: [], live: { lower: null, ticker: null, stinger: null } });
+export const initialStudio = () => ({ version: 1, presets: [], live: { lower: null, ticker: null, stinger: null }, soundboard: initialSoundboard() });
 export function newGraphic(type = 'presenter', identity = globalThis.crypto.randomUUID()) {
   return { id: identity, type, title: '', subtitle: '', body: '', image: '', accent: '#79c8ff', durationMs: type === 'stinger' ? 2400 : type === 'marquee' || type === 'interview' ? 0 : 10000, speed: 70, recap: { homeName: '', awayName: '', homeScore: 0, awayScore: 0, label: 'Game recap' }, ...(type === 'stinger' ? { stinger: { source: 'league', style: 'sweep' } } : {}) };
 }
@@ -64,7 +65,7 @@ export function validateStudio(value) {
   if (!object(value) || value.version !== 1 || !Array.isArray(value.presets) || value.presets.length > 40 || !object(value.live)) fail('Invalid studio data (maximum 40 saved presets).');
   const presets = value.presets.map(validateGraphic);
   if (new Set(presets.map(preset => preset.id)).size !== presets.length) fail('Saved studio graphics need unique identities.');
-  const result = { version: 1, presets, live: { lower: validateCue(value.live.lower, 'lower'), ticker: validateCue(value.live.ticker, 'ticker'), stinger: validateCue(value.live.stinger ?? null, 'stinger') } };
+  const result = { version: 1, presets, live: { lower: validateCue(value.live.lower, 'lower'), ticker: validateCue(value.live.ticker, 'ticker'), stinger: validateCue(value.live.stinger ?? null, 'stinger') }, soundboard: validateSoundboard(value.soundboard) };
   if (new TextEncoder().encode(JSON.stringify(result)).length > MAX_STUDIO_BYTES) fail('Studio data exceeds the 3 MB limit. Export a backup and reduce saved images or presets.');
   return result;
 }
@@ -89,7 +90,7 @@ export function importStudio(json) {
   if (typeof json !== 'string' || new TextEncoder().encode(json).length > MAX_STUDIO_BYTES) fail('Choose a studio JSON backup smaller than 3 MB.');
   let file; try { file = JSON.parse(json); } catch { fail('This file is not valid JSON.'); }
   if (file?.format !== 'courtside-broadcast-studio' || file.version !== 1) fail('Unsupported studio backup format or version.');
-  const studio = validateStudio(file.studio); studio.live = initialStudio().live; return studio;
+  const studio = validateStudio(file.studio); studio.live = initialStudio().live; studio.soundboard.cue = null; return studio;
 }
 export function readStudio(storage) {
   const raw = storage.getItem(STUDIO_KEY); if (raw === null) return initialStudio();

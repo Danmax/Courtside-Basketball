@@ -10,7 +10,7 @@ let selected = null;
 export const appStorage = () => selected || localStorage;
 export const appNow = () => selected?.now ? selected.now() : Date.now();
 const params = () => new URLSearchParams(location.search);
-const readOnlyView = () => ['scoreboard', 'overlay', 'players', 'lowerthirds'].includes(params().get('view'));
+const readOnlyView = () => ['scoreboard', 'overlay', 'players', 'lowerthirds', 'effects'].includes(params().get('view'));
 async function request(path, options = {}) {
   let response;
   try { response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...options, signal: AbortSignal.timeout(12000), ...(options.body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options.body) } : {}) }); }
@@ -80,7 +80,7 @@ function download(text, name) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' })), a = node('a', '', document.body); a.href = url; a.download = name; a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 async function chooseSharedData(storage) {
-  if (readOnlyView() || params().get('view') === 'studio' || sessionStorage.getItem('courtside_shared_selected') === 'yes' || (!localStorage.getItem(KEY) && !localStorage.getItem(TOURNAMENT_KEY))) return;
+  if (readOnlyView() || ['studio', 'soundboard'].includes(params().get('view')) || sessionStorage.getItem('courtside_shared_selected') === 'yes' || (!localStorage.getItem(KEY) && !localStorage.getItem(TOURNAMENT_KEY))) return;
   const empty = storage.state.game === null && storage.state.tournament === null;
   const panel = setupPanel('Choose your game data', empty ? 'The shared database is empty. Your existing game and tournament are still saved in this browser.' : 'This database already has shared data. Your previous browser data stays separate and will not be overwritten.');
   const error = node('p', '', panel); error.setAttribute('role', 'alert');
@@ -141,7 +141,7 @@ export async function initializeAppStorage() {
     }
   }
   if (config.accountLogin && config.role === 'viewer') {
-    for (const link of document.querySelectorAll('.primary-nav [data-view]')) if (['control', 'organizer', 'tournament', 'shots', 'referee', 'studio'].includes(link.dataset.view)) link.hidden = true;
+    for (const link of document.querySelectorAll('.primary-nav [data-view]')) if (['control', 'organizer', 'tournament', 'shots', 'referee', 'studio', 'soundboard'].includes(link.dataset.view)) link.hidden = true;
   }
   const started = Date.now(), result = await request('/api/state');
   const connectedText = config.role === 'viewer' ? 'Shared database · View-only access' : 'Shared database · Connected';
