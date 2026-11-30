@@ -20,7 +20,7 @@ export async function exportStinger(draft, { signal, onProgress = () => {} } = {
     for (let i = 0; i < count; i++) {
       signal?.throwIfAborted();
       const elapsed = i === count - 1 ? graphic.durationMs : i * 1000 / STINGER_FPS, coverage = stingerCoverage(elapsed, graphic.durationMs);
-      const key = coverage === 0 ? 'transparent' : coverage === 1 ? 'covered' : null;
+      const key = coverage === 0 ? 'transparent' : coverage === 1 && !graphic.stinger?.shine ? 'covered' : null;
       let bytes = frames.get(key);
       if (!bytes) {
         drawStinger(canvas, graphic, elapsed, prepared);

@@ -6,7 +6,7 @@ import { readTournament } from './tournament-storage.js';
 import { createBroadcastCanvas } from './broadcast-canvas.js';
 import { loadLogoPalette } from './team-palette-theme.js';
 import { stingerTiming } from './stinger.js';
-import { STUDIO_KEY, MAX_STUDIO_BYTES, GRAPHIC_TYPES, STINGER_SOURCES, STINGER_STYLES, graphicLayer, initialStudio, newGraphic, readStudio, writeStudio, validateGraphic, publishGraphic, savePreset, exportStudio, importStudio, activeCue } from './broadcast-studio.js';
+import { STUDIO_KEY, MAX_STUDIO_BYTES, GRAPHIC_TYPES, STINGER_SOURCES, STINGER_STYLES, STINGER_BACKGROUNDS, graphicLayer, initialStudio, newGraphic, readStudio, writeStudio, validateGraphic, publishGraphic, savePreset, exportStudio, importStudio, activeCue } from './broadcast-studio.js';
 
 function download(text, filename) {
   const url = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type: 'application/json' }));
@@ -39,6 +39,11 @@ export function mountBroadcastStudio(app) {
   const logoSource = field('Stinger logo source', 'select', stingerFields), stingerStyle = field('Stinger animation', 'select', stingerFields);
   for (const [value, label] of Object.entries(STINGER_SOURCES)) node('option', label, logoSource).value = value;
   for (const [value, label] of Object.entries(STINGER_STYLES)) node('option', label, stingerStyle).value = value;
+  const background = field('Stinger background', 'select', stingerFields);
+  for (const [value, label] of Object.entries(STINGER_BACKGROUNDS)) node('option', label, background).value = value;
+  const patternOpacity = field('Background logo opacity (%)', 'input', stingerFields); patternOpacity.type = 'range'; patternOpacity.min = 5; patternOpacity.max = 30; patternOpacity.value = 12;
+  const themeLines = field('Theme color lines', 'input', stingerFields); themeLines.type = 'checkbox';
+  const lightShine = field('Light sweep', 'input', stingerFields); lightShine.type = 'checkbox';
   const teamRow = node('div', '', stingerFields), teamSource = field('Team logo from', 'select', teamRow);
   const title = field('Title / name'); title.required = true; title.maxLength = 100;
   const subtitle = field('Title / role / date'); subtitle.maxLength = 160;
@@ -184,7 +189,7 @@ export function mountBroadcastStudio(app) {
     finally { busy = false; setBusy(); if (trigger?.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true }); }
   }
   function readForm() {
-    return { ...draft, type: type.value, title: title.value, subtitle: subtitle.value, body: body.value, image: getImage(), accent: accent.value, durationMs: Math.round(Number(duration.value) * 1000), speed: Number(speed.value), stinger: { source: logoSource.value, style: stingerStyle.value }, recap: { homeName: home.value, awayName: away.value, homeScore: Number(homeScore.value), awayScore: Number(awayScore.value), label: scoreLabel.value } };
+    return { ...draft, type: type.value, title: title.value, subtitle: subtitle.value, body: body.value, image: getImage(), accent: accent.value, durationMs: Math.round(Number(duration.value) * 1000), speed: Number(speed.value), stinger: { source: logoSource.value, style: stingerStyle.value, background: background.value, opacity: Number(patternOpacity.value), lines: themeLines.checked, shine: lightShine.checked }, recap: { homeName: home.value, awayName: away.value, homeScore: Number(homeScore.value), awayScore: Number(awayScore.value), label: scoreLabel.value } };
   }
   function updatePreview() { previewStartedAt = null; previewLive = false; refreshPreview(); }
   function refreshPreview() {
@@ -259,6 +264,7 @@ export function mountBroadcastStudio(app) {
     const isStinger = draft.type === 'stinger'; stingerFields.hidden = stingerTools.hidden = !isStinger;
     if (isStinger) stingerFields.insertBefore(imageArea, logoColors); else form.insertBefore(imageArea, pair);
     editorHelp.textContent = isStinger ? 'Preview the animation or download an OBS transition. Take live queues a full-screen browser cue with a 2 second lead. Stingers end automatically; Stop stinger clears one early.' : 'Edit and preview first. Take live publishes a snapshot. Use 0 seconds to hold a graphic until you hide it. A scrolling banner can run beside another graphic. Keep copy short; the preview shows the on-air line limits.';
+    background.value = draft.stinger?.background || 'classic'; patternOpacity.value = draft.stinger?.opacity ?? 12; themeLines.checked = draft.stinger?.lines ?? true; lightShine.checked = draft.stinger?.shine ?? false;
     logoSource.value = draft.stinger?.source || 'league'; stingerStyle.value = draft.stinger?.style || 'sweep'; teamRow.hidden = logoSource.value !== 'team';
     duration.parentElement.querySelector('span').textContent = isStinger ? 'Stinger duration (seconds)' : 'Display time (seconds; 0 = hold)';
     duration.setAttribute('aria-label', isStinger ? 'Stinger duration (seconds)' : 'Display time (seconds; 0 = hold)');

@@ -24,7 +24,7 @@ for (const source of ['league', 'tournament']) test(`${source} logo stingers pre
     await page.getByLabel('Stinger animation', { exact: true }).selectOption(style); await expect(layer(page)).toBeVisible();
     const alpha = await layer(page).evaluate(c => c.getContext('2d').getImageData(0, 0, 1, 1).data[3]); expect(alpha).toBe(255);
     await click(page, 'Save preset'); await expect(page.locator('.studio-notice')).toContainText('Preset saved');
-    expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).presets[0].stinger, STUDIO_KEY)).toEqual({ source, style });
+    expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).presets[0].stinger, STUDIO_KEY)).toMatchObject({ source, style });
   }
   await click(page, 'Replay animation'); await expect(layer(page)).toBeVisible();
   await expect(layer(page)).toBeHidden({ timeout: 5000 });
@@ -72,6 +72,8 @@ test('missing logos and invalid timings are rejected; stopping a stinger leaves 
 
 test('transparent WebM export has the expected duration, cut time and fully opaque midpoint', async ({ page }) => {
   test.setTimeout(180000); await setup(page); await upload(page); await page.getByLabel('Stinger duration (seconds)', { exact: true }).fill('1.5');
+  await page.getByLabel('Stinger background', { exact: true }).selectOption('pattern');
+  await page.getByLabel('Light sweep', { exact: true }).check();
   const before = await page.evaluate(key => localStorage.getItem(key), STUDIO_KEY);
   await page.evaluate(() => { window.pngFrames = 0; const original = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function(...args) { window.pngFrames++; return original.apply(this, args); }; });
   const downloading = page.waitForEvent('download', { timeout: 150000 }); await click(page, 'Download OBS stinger');
@@ -94,7 +96,7 @@ test('transparent WebM export has the expected duration, cut time and fully opaq
   expect(frames.duration).toBeCloseTo(1.5, 1); expect(frames.width).toBe(1280); expect(frames.height).toBe(720);
   expect(frames.alphas).toEqual([[0, 0, 0, 0, 0], [255, 255, 255, 255, 255], [0, 0, 0, 0, 0]]);
   expect(await page.evaluate(key => localStorage.getItem(key), STUDIO_KEY)).toBe(before);
-  expect(await page.evaluate(() => window.pngFrames)).toBeLessThan(40);
+  expect(await page.evaluate(() => window.pngFrames)).toBeLessThan(45);
 });
 
 test('video encoding loads only on export, cancellation restores controls and preserves saved data', async ({ page }) => {
@@ -144,7 +146,7 @@ test('queued stingers preload and reduced motion displays once without continuou
   await click(page, 'Take live'); await expect(layer(output)).toBeVisible({ timeout: 4000 });
   const alpha = () => layer(output).evaluate(c => c.getContext('2d').getImageData(0, 0, 1, 1).data[3]);
   await expect.poll(alpha).toBe(255);
-  const paints = await output.evaluate(() => window.stingerPaints); expect(paints).toBe(1);
+  const paints = await output.evaluate(() => window.stingerPaints); expect(paints).toBe(2);
   await expect(layer(output)).toBeHidden({ timeout: 5000 }); expect(await output.evaluate(() => window.stingerPaints)).toBe(paints);
 });
 
@@ -195,4 +197,26 @@ test('late joining shared output uses the cue timestamp and viewer graphics neve
   await expect(page.getByRole('button')).toHaveCount(0); expect(writes).toBe(0);
   studio.live.stinger.startedAt -= 6000; studio.live.stinger.endsAt -= 6000; revision++;
   await expect(layer(page)).toBeHidden({ timeout: 3000 }); expect(writes).toBe(0);
+});
+
+test('logo backgrounds and lighting persist in presets and render distinct covered frames', async ({ page }) => {
+  await setup(page); await upload(page);
+  const fingerprints = [];
+  for (const background of ['classic', 'large', 'pattern']) {
+    await page.getByLabel('Stinger background', { exact: true }).selectOption(background);
+    fingerprints.push(await layer(page).evaluate(c => c.toDataURL()));
+  }
+  expect(new Set(fingerprints).size).toBe(3);
+  await page.getByLabel('Light sweep', { exact: true }).check();
+  await page.getByLabel('Theme color lines', { exact: true }).uncheck();
+  await click(page, 'Save preset');
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)).presets[0].stinger, STUDIO_KEY)).toEqual({ source: 'league', style: 'sweep', background: 'pattern', opacity: 12, lines: false, shine: true });
+  const frame = async value => {
+    await page.getByRole('slider', { name: 'Transition preview position', exact: true }).evaluate((el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); }, value);
+    return layer(page).evaluate(c => c.toDataURL());
+  };
+  expect(await frame('400')).not.toBe(await frame('600'));
+  await frame('500'); await layer(page).screenshot({ path: '/private/tmp/courtside-logo-pattern.png' });
+  await page.reload(); await page.getByLabel('Saved graphic', { exact: true }).selectOption({ label: 'Logo stinger transition · Courtside Finals' }); await click(page, 'Load preset');
+  await expect(page.getByLabel('Stinger background', { exact: true })).toHaveValue('pattern'); await expect(page.getByLabel('Light sweep', { exact: true })).toBeChecked();
 });

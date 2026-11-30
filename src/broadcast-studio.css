@@ -111,3 +111,4 @@ body.lowerthirds { background: transparent; }
 .broadcast-graphic-title,.broadcast-recap-scores span { -webkit-line-clamp:2; }
 .broadcast-graphic-subtitle { -webkit-line-clamp:3; }
 .broadcast-graphic-body { -webkit-line-clamp:4; }
+.studio-stinger-fields input[type=checkbox] { width:20px; height:20px; justify-self:start; accent-color:var(--a); }

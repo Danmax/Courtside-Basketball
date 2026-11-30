@@ -24,17 +24,30 @@ function fitText(ctx, value, y, size, color) {
   ctx.fillText(value, 960, y, 940);
 }
 function artwork(width, height, graphic, prepared) {
-  const key = JSON.stringify([width, height, graphic.title, graphic.subtitle, graphic.accent, graphic.stinger?.source]);
-  if (prepared.art?.key === key) return prepared.art.canvas;
+  const key = JSON.stringify([width, height, graphic.title, graphic.subtitle, graphic.accent, graphic.stinger?.source, graphic.stinger?.background, graphic.stinger?.opacity, graphic.stinger?.lines, graphic.stinger?.shine]);
+  if (prepared.art?.key === key) return prepared.art;
   const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
-  const ctx = canvas.getContext('2d'); ctx.scale(width / 1920, height / 1080);
+  let ctx = canvas.getContext('2d'); ctx.scale(width / 1920, height / 1080);
   const rgb = [1, 3, 5].map(i => parseInt((graphic.accent || '#79c8ff').slice(i, i + 2), 16));
   const colors = teamPalette(rgb), gradient = ctx.createLinearGradient(0, 0, 1920, 1080);
   gradient.addColorStop(0, colorCss(colors.start)); gradient.addColorStop(1, colorCss(colors.end)); ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1920, 1080);
+  const background = graphic.stinger?.background || 'classic', logo = prepared.image;
+  if (background !== 'classic') {
+    ctx.save(); ctx.globalAlpha = (graphic.stinger?.opacity ?? 12) / 100;
+    const stamp = (x, y, size) => { const ratio = Math.min(size / logo.naturalWidth, size / logo.naturalHeight); ctx.drawImage(logo, x - logo.naturalWidth * ratio / 2, y - logo.naturalHeight * ratio / 2, logo.naturalWidth * ratio, logo.naturalHeight * ratio); };
+    ctx.translate(960, 540); ctx.rotate(Math.PI / 6);
+    if (background === 'large') stamp(260, -60, 1200);
+    else for (let y = -1500; y <= 1500; y += 280) for (let x = -1800; x <= 1800; x += 320) stamp(x, y, 165);
+    ctx.restore();
+    const vignette = ctx.createRadialGradient(960, 600, 80, 960, 600, 680); vignette.addColorStop(0, '#0e1520aa'); vignette.addColorStop(1, '#0e152000'); ctx.fillStyle = vignette; ctx.fillRect(0, 0, 1920, 1080);
+  }
   ctx.fillStyle = colorCss(colors.accent); ctx.globalAlpha = .14;
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(650, 0); ctx.lineTo(1160, 1080); ctx.lineTo(510, 1080); ctx.closePath(); ctx.fill();
   ctx.globalAlpha = 1; ctx.strokeStyle = colorCss(colors.accent); ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(1400, 0); ctx.lineTo(1910, 1080); ctx.stroke();
+  if (graphic.stinger?.lines !== false) for (const x of [160, 178, 1400, 1430]) { ctx.globalAlpha = x === 178 || x === 1430 ? .25 : .8; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 510, 1080); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+  const foreground = document.createElement('canvas'); foreground.width = width; foreground.height = height;
+  ctx = foreground.getContext('2d'); ctx.scale(width / 1920, height / 1080);
   const size = 330, x = 960 - size / 2, y = 540 - size / 2 - 65;
   ctx.fillStyle = colorCss(prepared.palette?.badge || colors.badge);
   ctx.beginPath(); ctx.roundRect(x - 22, y - 22, size + 44, size + 44, 28); ctx.fill();
@@ -43,7 +56,7 @@ function artwork(width, height, graphic, prepared) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   fitText(ctx, graphic.title || STINGER_SOURCES[graphic.stinger?.source] || 'COURTSIDE', 765, 58, '#f7faff');
   if (graphic.subtitle) fitText(ctx, graphic.subtitle, 830, 28, colorCss(colors.muted));
-  prepared.art = { key, canvas }; return canvas;
+  prepared.art = { key, canvas, foreground }; return prepared.art;
 }
 // Cache the artwork once; each frame only clips and composites it.
 export function drawStinger(canvas, graphic, elapsedMs, prepared, { reducedMotion = false } = {}) {
@@ -61,5 +74,13 @@ export function drawStinger(canvas, graphic, elapsedMs, prepared, { reducedMotio
     const offset = elapsedMs < graphic.durationMs / 2 ? (coverage - 1) * 2240 : (1 - coverage) * 2240;
     ctx.moveTo(offset - 320, 0); ctx.lineTo(offset + 1920, 0); ctx.lineTo(offset + 2240, 1080); ctx.lineTo(offset, 1080); ctx.closePath();
   }
-  ctx.clip(); ctx.drawImage(art, 0, 0, 1920, 1080); ctx.restore();
+  ctx.clip(); ctx.drawImage(art.canvas, 0, 0, 1920, 1080);
+  if (graphic.stinger?.shine) {
+    const progress = reducedMotion ? .5 : Math.max(0, Math.min(1, elapsedMs / graphic.durationMs));
+    const x = -900 + progress * 3700;
+    ctx.save(); ctx.transform(1, 0, -.4, 1, 0, 0);
+    const light = ctx.createLinearGradient(x - 250, 0, x + 250, 0); light.addColorStop(0, '#ffffff00'); light.addColorStop(.48, '#ffffff0a'); light.addColorStop(.5, '#ffffff38'); light.addColorStop(.52, '#ffffff0a'); light.addColorStop(1, '#ffffff00');
+    ctx.fillStyle = light; ctx.fillRect(x - 250, 0, 500, 1080); ctx.restore();
+  }
+  ctx.drawImage(art.foreground, 0, 0, 1920, 1080); ctx.restore();
 }

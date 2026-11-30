@@ -9,6 +9,7 @@ export const GRAPHIC_TYPES = {
   stinger: 'Logo stinger transition',
 };
 export const STINGER_SOURCES = { league: 'League logo', tournament: 'Tournament logo', team: 'Team logo' };
+export const STINGER_BACKGROUNDS = { classic: 'Classic panels', large: 'Large logo backdrop', pattern: '30° logo pattern' };
 export const STINGER_STYLES = { sweep: 'Diagonal sweep', split: 'Split doors', iris: 'Circle reveal' };
 export const graphicLayer = graphic => graphic.type === 'stinger' ? 'stinger' : graphic.type === 'marquee' ? 'ticker' : 'lower';
 const fail = message => { throw new Error(message); };
@@ -35,7 +36,9 @@ export function validateGraphic(value) {
     if (!object(value.stinger) || !Object.hasOwn(STINGER_SOURCES, value.stinger.source) || !Object.hasOwn(STINGER_STYLES, value.stinger.style)) fail('Choose a stinger logo source and animation style.');
     if (!result.image) fail('Add a league, tournament or team logo for the stinger.');
     if (!Number.isSafeInteger(value.durationMs) || value.durationMs < 1500 || value.durationMs > 4000 || value.durationMs % 100) fail('Stinger duration must be 1.5–4 seconds in 0.1 second steps.');
-    result.stinger = { source: value.stinger.source, style: value.stinger.style };
+    const background = value.stinger.background ?? 'classic', opacity = value.stinger.opacity ?? 12, lines = value.stinger.lines ?? true, shine = value.stinger.shine ?? false;
+    if (!Object.hasOwn(STINGER_BACKGROUNDS, background) || !Number.isInteger(opacity) || opacity < 5 || opacity > 30 || typeof lines !== 'boolean' || typeof shine !== 'boolean') fail('Choose a valid stinger background, opacity (5–30%), lines and shine.');
+    result.stinger = { source: value.stinger.source, style: value.stinger.style, background, opacity, lines, shine };
   } else if (!Number.isSafeInteger(value.durationMs) || (value.durationMs !== 0 && (value.durationMs < 5000 || value.durationMs > 120000))) fail('Display time must be 5–120 seconds, or 0 to hold until hidden.');
   result.durationMs = value.durationMs;
   if (!Number.isInteger(value.speed) || value.speed < 20 || value.speed > 150) fail('Banner speed must be 20–150 pixels per second.');

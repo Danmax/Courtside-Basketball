@@ -26,10 +26,10 @@ export function createBroadcastCanvas(container, { preview = false } = {}) {
     stinger.hidden = false;
     const timing = stingerTiming(cue.graphic.durationMs), still = cue.endsAt === null;
     const elapsed = still ? (preview ? cue.previewAtMs ?? timing.cutPointMs : timing.cutPointMs) : Math.floor((now - cue.startedAt) * STINGER_FPS / 1000) * 1000 / STINGER_FPS;
-    const coverage = stingerCoverage(elapsed, cue.graphic.durationMs), paint = motion.matches ? 'reduced-' + (elapsed > 0 && elapsed < cue.graphic.durationMs) : coverage === 1 ? 'covered' : String(elapsed);
+    const coverage = stingerCoverage(elapsed, cue.graphic.durationMs), paint = motion.matches ? 'reduced-' + (elapsed > 0 && elapsed < cue.graphic.durationMs) : coverage === 1 && !cue.graphic.stinger?.shine ? 'covered' : String(elapsed);
     if (lastPaint !== paint) { drawStinger(stinger, cue.graphic, elapsed, prepared, { reducedMotion: motion.matches }); lastPaint = paint; }
     if (!still) {
-      if ((motion.matches && elapsed > 0) || coverage === 1) {
+      if ((motion.matches && elapsed > 0) || (coverage === 1 && !cue.graphic.stinger?.shine)) {
         const next = motion.matches ? cue.endsAt : Math.min(cue.endsAt, cue.startedAt + timing.coveredToMs + 1000 / STINGER_FPS);
         wake = setTimeout(frame, Math.max(1, Math.ceil(next - now)));
       } else animation = requestAnimationFrame(frame);

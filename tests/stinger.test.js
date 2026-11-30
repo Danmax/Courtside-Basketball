@@ -7,7 +7,7 @@ const graphic = () => ({ ...newGraphic('stinger'), title: 'League finals', image
 test('every logo source and animation style has a finite validated stinger snapshot', () => {
   for (const source of Object.keys(STINGER_SOURCES)) for (const style of Object.keys(STINGER_STYLES)) {
     const value = { ...graphic(), stinger: { source, style } };
-    assert.deepEqual(validateGraphic(value).stinger, { source, style });
+    assert.deepEqual(validateGraphic(value).stinger, { source, style, background: 'classic', opacity: 12, lines: true, shine: false });
   }
   for (const patch of [{ image: '' }, { stinger: null }, { stinger: { source: 'remote', style: 'sweep' } }, { stinger: { source: 'team', style: '<svg>' } }, { durationMs: 0 }, { durationMs: 1499 }, { durationMs: 4001 }, { durationMs: 2550 }, { durationMs: NaN }]) assert.throws(() => validateGraphic({ ...graphic(), ...patch }));
 });
@@ -41,4 +41,13 @@ test('old studio backups remain valid and new logo presets restore off air', () 
   assert.equal(validateStudio(old).live.stinger, null); assert.equal(old.live.stinger, undefined);
   const preset = graphic(), studio = publishGraphic(savePreset(initialStudio(), preset), preset, 1000);
   const restored = importStudio(exportStudio(studio)); assert.equal(restored.presets[0].image, preset.image); assert.deepEqual(restored.live, initialStudio().live);
+});
+
+test('background options validate, survive backups and reject unsafe settings', () => {
+  for (const background of ['classic', 'large', 'pattern']) {
+    const draft = { ...graphic(), stinger: { source: 'team', style: 'sweep', background, opacity: 18, lines: true, shine: true } };
+    const restored = importStudio(exportStudio(savePreset(initialStudio(), draft)));
+    assert.deepEqual(restored.presets[0].stinger, draft.stinger);
+  }
+  for (const patch of [{ background: 'url(x)' }, { opacity: 0 }, { opacity: 31 }, { opacity: 12.5 }, { shine: 'true' }, { lines: 1 }]) assert.throws(() => validateGraphic({ ...graphic(), stinger: { ...graphic().stinger, ...patch } }));
 });
