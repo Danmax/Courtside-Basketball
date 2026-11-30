@@ -42,6 +42,7 @@ for (const mode of ['Add player', 'Edit player', 'Substitute', 'Set game time'])
 
 test('countdowns project without writes, then save exact elapsed time when paused', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-26T12:00:00Z') }); await seed(page);
+  await expect(page.getByRole('button', { name: 'Start game + shot', exact: true })).toBeVisible();
   await page.clock.pauseAt(new Date('2026-11-26T12:01:00Z')); await click(page, 'Start game + shot');
   const raw = await rawGame(page); await page.clock.fastForward(2500);
   expect(await rawGame(page)).toBe(raw); await expect(page.locator('#clockValue')).toHaveText('09:58');

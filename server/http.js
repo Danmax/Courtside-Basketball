@@ -25,12 +25,12 @@ export function createAppHandler({ database, config, directory = resolve('dist')
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     try {
       const url = new URL(req.url, config.origin);
-      let session = auth.session(req.headers.cookie);
-      if (session?.sid) {
-        if (!await accounts.session(session)) session = null;
-        else session = { ...session, role: accounts.role(session) };
-      }
       if (url.pathname.startsWith('/api/')) {
+        let session = auth.session(req.headers.cookie);
+        if (session?.sid) {
+          if (!await accounts.session(session)) session = null;
+          else session = { ...session, role: accounts.role(session) };
+        }
         if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin !== config.origin) throw new ApiError(403, 'This request must come from the app website.');
         if (url.pathname === '/api/config' && req.method === 'GET') return response(res, 200, { storage: 'mysql', authenticated: !!session, role: session?.role || null, emailLogin: emailAuth.enabled, accountLogin: accounts.enabled });
         if (url.pathname === '/api/accounts/register' && req.method === 'POST') return response(res, 201, await accounts.register(await body(req, 4096), req.socket.remoteAddress || 'local'));

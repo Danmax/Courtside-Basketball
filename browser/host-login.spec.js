@@ -119,6 +119,13 @@ test('signup reports missing backend configuration instead of opening a local ed
   await expect(page.getByRole('button', { name: 'Add team', exact: true })).toHaveCount(0);
 });
 
+test('signup explains how to get host access without suggesting automatic approval', async ({ page, context }) => {
+  await accounts(context); await page.goto('/?auth=signup');
+  await page.getByText('How do I become a host?', { exact: true }).click();
+  await expect(page.locator('#app details[open]')).toContainText('ask the tournament administrator to approve that email');
+  await expect(page.getByRole('button', { name: 'Create account', exact: true })).toBeVisible();
+});
+
 for (const mode of ['setup', 'reset']) {
   test(`${mode} accepts eight-character passwords and keeps confirmation directly after password`, async ({ page, context }) => {
     const calls = await accounts(context); await page.goto('/');

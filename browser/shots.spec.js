@@ -38,8 +38,9 @@ test('keyboard location, free throws and voids maintain correct score and posses
   await click(page, 'Free throw'); await expect(court).toBeDisabled();
   await click(page, 'Made · +1 point'); let state = await read(page); expect(state.teams.A.score).toBe(3); expect(state.possession).toBe('B'); expect(state.shots[1].x).toBe(null);
   page.once('dialog', dialog => dialog.accept()); await page.locator('[data-shot-id="shot-2"]').getByRole('button', { name: 'Void attempt', exact: true }).click();
+  await expect(page.locator('[data-shot-id="shot-2"]')).toContainText('VOID');
   state = await read(page); expect(state.teams.A.score).toBe(2); expect(state.shots[1].voided).toBe(true); expect(state.possession).toBe('B');
-  await expect(page.locator('[data-shot-id="shot-2"]')).toContainText('VOID'); await expect(page.locator('.shot-summary')).toContainText('0/0');
+  await expect(page.locator('.shot-summary')).toContainText('0/0');
 });
 
 test('bench and freshly fouled-out players cannot record shots through an open capture page', async ({ page, context }) => {

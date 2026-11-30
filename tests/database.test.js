@@ -95,3 +95,29 @@ test('polling during an acknowledged save keeps the saving status visible', asyn
   await storage.refresh(); assert.equal(phases.at(-1), 'saving'); assert.equal(storage.getItem(KEY), null);
   acknowledge(); await saving; assert.equal(phases.at(-1), 'connected'); assert.equal(storage.saving, false);
 });
+
+test('shared reads serialize each dataset once per revision and retain stale-write detection', async () => {
+  let serialized = 0;
+  const watched = { toJSON() { serialized++; return { note: 'large archived data' }; } };
+  const storage = new SharedStorage({ state: { ...empty(), game: { ...game(), watched }, tournament: { ...initialTournament(), watched } }, request: async () => {} });
+  const originalGame = storage.getItem(KEY), originalTournament = storage.getItem(TOURNAMENT_KEY);
+  for (let i = 0; i < 100; i++) {
+    assert.equal(storage.getItem(KEY), originalGame); assert.equal(storage.getItem(TOURNAMENT_KEY), originalTournament);
+    assert.equal(storage.getItem('unknown'), null);
+  }
+  assert.equal(serialized, 2);
+  storage.accept({ ...empty(), revision: 1, game: { ...game(), watched }, tournament: { ...initialTournament(), watched } });
+  assert.notEqual(storage.getItem(KEY), originalGame); assert.notEqual(storage.getItem(TOURNAMENT_KEY), originalTournament);
+  assert.equal(serialized, 4);
+  await assert.rejects(storage.save(KEY, JSON.stringify(game()), originalGame), /Shared data changed/);
+  storage.accept({ ...empty(), revision: 0 });
+  assert.equal(JSON.parse(storage.getItem(KEY))._sharedRevision, 1); assert.equal(serialized, 4);
+});
+
+test('duplicate revision responses cannot silently replace an accepted shared snapshot', () => {
+  let notifications = 0;
+  const first = game(), storage = new SharedStorage({ state: { ...empty(), game: first }, request: async () => {}, notify: () => notifications++ });
+  const original = storage.getItem(KEY);
+  storage.accept({ ...empty(), game: { ...first, gameId: 'inconsistent-duplicate' } });
+  assert.equal(storage.state.game.gameId, first.gameId); assert.equal(storage.getItem(KEY), original); assert.equal(notifications, 0);
+});

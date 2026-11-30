@@ -6,6 +6,10 @@ import { changeState } from '../server/state.js';
 import { initial, KEY } from '../src/engine.js';
 import http from 'node:http';
 import { createAppHandler } from '../server/http.js';
+import { createAuth } from '../server/auth.js';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 
 test('a host-provided HTTP listener can use the app without creating a second server', async t => {
   const config = { origin: 'http://localhost', production: false, adminPassword: 'operator-test-password-123' };
@@ -22,6 +26,28 @@ test('a host-provided HTTP listener can use the app without creating a second se
   const response = await fetch(base + '/api/config');
   assert.equal(response.status, 200); assert.equal((await response.json()).authenticated, false);
   assert.equal((await fetch(base + '/api/state')).status, 401);
+});
+
+test('public pages and assets bypass account database checks while APIs still validate sessions', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'courtside-static-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, 'index.html'), '<h1>Courtside</h1>');
+  await writeFile(join(directory, 'test.js'), 'console.log("Courtside");');
+  let sessionChecks = 0;
+  const config = { origin: 'http://localhost', production: false, adminPassword: 'operator-test-password-123', emailAuth: { hosts: [], apiKey: 'fake', from: 'sender@example.com' } };
+  const database = { hostAccounts: { async session() { sessionChecks++; throw new Error('Database offline'); } } };
+  const cookie = createAuth(config).issue('viewer', { email: 'fan@example.com', sid: crypto.randomUUID() }).split(';')[0];
+  const server = createAppServer({ database, config, directory, log: () => {} });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (const path of ['/?view=home', '/test.js']) {
+    const response = await fetch(base + path, { headers: { Cookie: cookie } });
+    assert.equal(response.status, 200); assert.match(await response.text(), /Courtside/);
+  }
+  assert.equal(sessionChecks, 0);
+  const response = await fetch(base + '/api/state', { headers: { Cookie: cookie } });
+  assert.equal(response.status, 503); assert.equal(sessionChecks, 1);
 });
 
 test('HTTP API requires sessions, rejects foreign origins, and keeps viewer access read-only', async t => {

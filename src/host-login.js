@@ -19,6 +19,9 @@ export function mountHostLogin(panel, { request, role, signedIn, initialMode = '
   const actions = node('div', '', section, 'database-choice-actions');
   const setup = node('button', 'Sign up', actions), reset = node('button', 'Forgot password?', actions), back = node('button', 'Back to sign in', actions), resend = node('button', 'Request another code', actions);
   for (const button of [setup, reset, back, resend]) button.type = 'button';
+  const hostHelp = node('details', '', section);
+  node('summary', 'How do I become a host?', hostHelp);
+  node('p', 'Create an account, verify your email, and ask the tournament administrator to approve that email for host access. Verified accounts can view player stats and results; approved hosts can also manage games and tournaments.', hostHelp);
   let mode = initialMode === 'setup' ? 'setup' : 'login', challengeId = null, busy = false, pendingPassword = '';
   function render() {
     const completing = !!challengeId, choosingPassword = mode === 'setup' || (mode === 'reset' && completing);

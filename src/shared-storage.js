@@ -8,14 +8,18 @@ export class SharedStorage {
   }
   accept(state, notify = true) {
     if (!state || !Number.isSafeInteger(state.revision) || state.revision < 0) throw new Error('Invalid shared database response.');
-    if (this.state && state.revision < this.state.revision) return;
+    if (this.state && state.revision <= this.state.revision) return;
     const changed = !this.state || state.revision !== this.state.revision;
     this.state = state;
+    this.serialized = new Map();
     if (changed && notify) this.notify();
   }
   getItem(key) {
+    if (this.serialized.has(key)) return this.serialized.get(key);
     const value = key === KEY ? this.state.game : key === TOURNAMENT_KEY ? this.state.tournament : null;
-    return value === null || value === undefined ? null : JSON.stringify({ ...value, _sharedRevision: this.state.revision });
+    if (value === null || value === undefined) return null;
+    const raw = JSON.stringify({ ...value, _sharedRevision: this.state.revision });
+    this.serialized.set(key, raw); return raw;
   }
   async refresh() {
     if (this.refreshing) return;

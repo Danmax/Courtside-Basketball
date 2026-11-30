@@ -203,6 +203,29 @@ UX checks cover active navigation at phone/desktop sizes, display-menu keyboard 
 
 8. Player Stats and data-derived player/game facts implemented, including read-only presentation. Recorded shooting percentages added to Player Stats and reports. Remaining: configurable presentation fact selection.
 
+## Optimization review — November 29, 2026
+
+Implemented in this review:
+
+- The public home route loads its landing modules without initializing game storage, authentication, or the engine. The Vite main entry decreased from 48.15 KB (16.90 KB gzip) to about 5.2 KB (2.2 KB gzip). These are entry-module sizes, not total page transfer or loading-time measurements; CSS and the landing/court modules are additional downloads.
+- Shared storage serializes each dataset once per accepted revision and reuses that raw value for repeated reads. New revisions invalidate both cached datasets, preserving revision-based stale-write checks. Duplicate or older revisions cannot replace the accepted snapshot. A local Node benchmark with a 5,000-shot fixture and 200 reads took about 212 ms before and 1 ms afterward; this is a synthetic CPU measurement, not a device or network guarantee.
+- Public HTML and static assets no longer query account sessions. Authenticated API requests still check revocation and role changes. Once the app has initialized, an account-database error does not block public asset responses. Initial server startup still depends on database initialization.
+- Signup and sign-in include a plain-language explanation of host approval. There is still no in-app host request, invitation or approval workflow.
+
+Remaining opportunities, ordered by impact:
+
+| Priority | Gap and user impact | Next concrete step |
+| --- | --- | --- |
+| P1 | Every host and viewer shares one game and tournament. Independent organizers cannot safely run separate events. | Introduce organization/tournament ownership and enforce authorization on every read and write before opening independent host onboarding. Keep current exports available before any migration. |
+| P1 | Host approval requires changing the server email allowlist and restarting the app. | Add administrator-reviewed host requests or expiring invitations, visible approval status and audited revocation. Registration must never grant editing privileges itself. |
+| P1 | Clocks are projected by browsers and writes use revision checks; there is no single command/clock authority. | Add server-owned game commands and clock timestamps, with concurrency and latency tests. Preserve official restart control after breaks and existing foul-out safeguards. |
+| P1 | Startup failures require recovery/restart, and production observability is limited to health checks and console logs. | Add bounded database startup retry, readiness separate from process liveness, and monitoring for API errors, failed saves and email delivery. Exercise a database outage and recovery without touching saved games. |
+| P2 | Every changed revision sends both complete datasets, including archived games and embedded photos. Polling remains once per second per view. | Measure payloads under a large tournament, separate game and tournament revisions, and add conditional/delta responses before considering push updates. Profile repeated shooting/stat aggregation as archive size grows. |
+| P2 | General undo, an account-attributed audit trail, overtime and verified league presets are absent. | Start with auditable score/stat corrections and clear correction history; define and test overtime and competition rules independently before claiming league compliance. |
+| P2 | Verification resend is immediately available despite a server-enforced one-minute cooldown; pending accounts have no retention policy. Real cross-device interruption and email delivery checks remain outstanding. | Show an accessible resend countdown, define pending-account retention/recovery, and run staging tests for delayed mail, session expiry and interrupted saves on two devices. |
+
+No game rules, storage schema or stored data were changed by this optimization pass. Automated coverage includes public-module isolation, public assets during account-session failure, raw-value reuse/invalidation, synchronization, signup, read-only display behavior and existing engine safeguards.
+
 ## Host Organizer
 
 Open **Host Organizer** (`/?view=organizer`) to manage the tournament's teams, coaching staff and players. Teams supports roster creation and editing. Coaches supports adding, editing and removing head coaches, assistant coaches and team managers (up to 20 staff per team). Players provides a searchable directory with team filtering and jersey-number validation. Coach names must be unique within their team. Staff and rosters are included in tournament exports/imports and authenticated MySQL saves; existing backups without coaching staff remain valid. Changes do not rewrite active games or archived box scores. Organizer editing access uses approved host email/password accounts or the recovery access password in shared mode. Public signups receive view-only access to stats and displays. Organization isolation and separate coach logins are not implemented.

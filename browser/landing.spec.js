@@ -8,12 +8,17 @@ async function offlineApi(context) {
 
 test('public landing page explains the app without requesting the API or changing saved data', async ({ page, context }) => {
   const calls = await offlineApi(context);
+  const appModules = [];
+  page.on('request', request => {
+    if (/\/src\/(app-storage|engine|host-login|shared-storage)\.js/.test(request.url())) appModules.push(request.url());
+  });
   await context.addInitScript(() => { localStorage.setItem('landing-review', 'preserved'); sessionStorage.setItem('courtside_local_mode', 'yes'); });
   await page.goto('/?view=home');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every game.Under control.');
   await expect(page.getByRole('heading', { name: 'Everything the game needs.' })).toBeVisible();
   await expect(page.locator('.landing-feature-grid article')).toHaveCount(6);
   expect(calls()).toBe(0);
+  expect(appModules).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem('landing-review'))).toBe('preserved');
   expect(await page.evaluate(() => sessionStorage.getItem('courtside_local_mode'))).toBe('yes');
   await expect(page.getByRole('link', { name: 'Open game desk', exact: true })).toHaveAttribute('href', '/');
