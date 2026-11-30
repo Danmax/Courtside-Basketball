@@ -72,7 +72,9 @@ export function createAppHandler({ database, config, directory = resolve('dist')
         if (url.pathname === '/api/state' && req.method === 'GET') {
           const since = url.searchParams.has('since') ? Number(url.searchParams.get('since')) : null;
           if (since !== null && (!Number.isSafeInteger(since) || since < 0)) throw new ApiError(400, 'Invalid database revision.');
-          const state = await database.read(since); return response(res, 200, state ? { state } : { unchanged: true });
+          const state = await database.read(since);
+          const visible = session.role === 'viewer' && state?.studio ? { ...state, studio: { ...state.studio, presets: [] } } : state;
+          return response(res, 200, visible ? { state: visible } : { unchanged: true });
         }
         if (url.pathname === '/api/state' && req.method === 'PUT') {
           if (session.role !== 'operator') throw new ApiError(403, 'Display access is read-only. Sign in as an operator to save changes.');

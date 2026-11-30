@@ -1,6 +1,6 @@
 import { node } from './ui.js';
 import { validateImage } from './profiles.js';
-export function imageUpload(parent, label, initial = '') {
+export function imageUpload(parent, label, initial = '', onChange = () => {}) {
   let value = initial, pending = false, failure = '', generation = 0;
   const wrap = node('div', '', parent, 'image-editor');
   const preview = node('img', '', wrap, 'profile-photo'); preview.alt = label + ' preview';
@@ -10,7 +10,7 @@ export function imageUpload(parent, label, initial = '') {
   node('small', 'PNG, JPEG or WebP · up to 8 MB. Resized automatically for storage.', wrap, 'muted');
   const status = node('p', '', wrap); status.setAttribute('role', 'status');
   const remove = node('button', 'Remove image', wrap); remove.type = 'button';
-  remove.onclick = () => { generation++; value = ''; pending = false; failure = ''; input.value = ''; status.textContent = ''; show(); };
+  remove.onclick = () => { generation++; value = ''; pending = false; failure = ''; input.value = ''; status.textContent = ''; show(); onChange(value); };
   input.onchange = async () => {
     const file = input.files[0], current = ++generation; if (!file) return;
     pending = true; failure = ''; status.textContent = 'Preparing image…'; let bitmap;
@@ -24,7 +24,7 @@ export function imageUpload(parent, label, initial = '') {
       const prepared = validateImage(canvas.toDataURL('image/webp', 0.7));
       if (current === generation) { value = prepared; status.textContent = 'Image ready. Save to apply.'; show(); }
     } catch (error) { if (current === generation) { failure = error.message || 'Could not read image.'; status.textContent = failure; } }
-    finally { bitmap?.close(); if (current === generation) pending = false; }
+    finally { bitmap?.close(); if (current === generation) { pending = false; if (!failure) onChange(value); } }
   };
   return () => { if (pending) throw new Error('Wait for the image to finish preparing.'); if (failure) throw new Error(failure); return value; };
 }

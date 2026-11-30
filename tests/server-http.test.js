@@ -98,3 +98,26 @@ test('concurrent access-password attempts cannot reuse a counter read before the
   assert.equal(statuses.filter(status => status === 401).length, 10);
   assert.equal(statuses.filter(status => status === 429).length, 10);
 });
+
+test('studio publication requires operator access and viewers can only read the published snapshot', async t => {
+  const config = { origin: 'http://localhost', production: false, adminPassword: 'operator-test-password-123' };
+  const { STUDIO_KEY, initialStudio, newGraphic, publishGraphic, savePreset } = await import('../src/broadcast-studio.js');
+  let state = { revision: 0, game: null, tournament: null, studio: null };
+  const database = { async read() { return state; }, async write(input) { state = changeState(state, input); return state; } };
+  const server = createAppServer({ config, database }); server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+  const base = `http://127.0.0.1:${server.address().port}`, auth = createAuth(config);
+  const viewer = auth.issue('viewer').split(';')[0], operator = auth.issue('operator').split(';')[0];
+  const studio = publishGraphic(savePreset(initialStudio(), { ...newGraphic(), title: 'Unpublished preset' }), { ...newGraphic(), title: '<Jamie Rivera>' }, 1000);
+  const input = { key: STUDIO_KEY, value: studio, revision: 0, mutationId: crypto.randomUUID() };
+  const save = (cookie, origin = config.origin) => fetch(base + '/api/state', { method: 'PUT', headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+  assert.equal((await save(viewer)).status, 403); assert.equal(state.studio, null);
+  assert.equal((await save(operator, 'http://foreign.example')).status, 403);
+  assert.equal((await save(operator)).status, 200);
+  const read = await fetch(base + '/api/state', { headers: { Cookie: viewer } }); assert.equal(read.status, 200);
+  const visible = (await read.json()).state.studio;
+  assert.equal(visible.live.lower.graphic.title, '<Jamie Rivera>'); assert.deepEqual(visible.presets, []);
+  const operatorRead = await fetch(base + '/api/state', { headers: { Cookie: operator } });
+  assert.equal((await operatorRead.json()).state.studio.presets[0].title, 'Unpublished preset');
+  assert.equal(state.game, null); assert.equal(state.tournament, null);
+});

@@ -2,6 +2,7 @@ import { KEY } from '../src/engine.js';
 import { validateState, exportGame } from '../src/game-transfer.js';
 import { TOURNAMENT_KEY, exportTournament } from '../src/tournament-storage.js';
 import { validateTournament } from '../src/tournament.js';
+import { STUDIO_KEY, validateStudio, exportStudio } from '../src/broadcast-studio.js';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -37,6 +38,9 @@ export function changeState(current, input) {
     if (next.game && (next.game.running || next.game.shotRunning)) throw new ApiError(400, 'Copied browser clocks must be stopped.');
   } else if (input.key === KEY) {
     next.game = validGame(input.value); preserveEligibility(current.game, next.game);
+  } else if (input.key === STUDIO_KEY) {
+    try { next.studio = validateStudio(input.value); exportStudio(next.studio); }
+    catch (error) { throw new ApiError(400, error.message); }
   } else if (input.key === TOURNAMENT_KEY) {
     next.tournament = validTournament(input.value);
     const link = current.game?.matchLink;

@@ -2,7 +2,7 @@ import { colorCss, dominantLogoColor, teamPalette } from './team-palette.js';
 import { MAX_IMAGE_CHARS } from './profiles.js';
 
 const cache = new Map(), CACHE_LIMIT = 16;
-function loadLogoPalette(source) {
+export function loadLogoPalette(source) {
   if (cache.has(source)) return cache.get(source);
   const promise = (async () => {
     if (typeof source !== 'string' || source.length > MAX_IMAGE_CHARS || !/^data:image\/(png|jpeg|webp);base64,/.test(source)) return null;

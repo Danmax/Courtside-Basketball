@@ -4,7 +4,7 @@ Requires Node.js 22.12+ and npm. Run `npm install`, `npm run dev`, then open the
 
 The build uses Vite 7 with an npm override requiring esbuild 0.28.1 or a newer 0.28 patch release. Keep `package-lock.json` committed and use `npm ci` for reproducible installs. Vite 7's default browser target is Chrome/Edge 107+, Firefox 104+ and Safari 16+; see the [Vite migration guide](https://v7.vite.dev/guide/migration) for the updated Node and browser requirements.
 
-Views: `/?view=home` public landing page, `/` controller, `/?view=tournament` tournament manager, `/?view=players` Player Stats, `/?view=shots` shot tracker, `/?view=players&display=1` player presentation board, `/?view=scoreboard` full-screen display, `/?view=referee` clock controls, `/?view=overlay` transparent lower third. Local storage synchronizes within one origin/browser profile. The MySQL server shares data between authenticated browsers and devices. OBS/PRISM application-specific validation remains outstanding.
+Views: `/?view=home` public landing page, `/` controller, `/?view=tournament` tournament manager, `/?view=players` Player Stats, `/?view=shots` shot tracker, `/?view=players&display=1` player presentation board, `/?view=scoreboard` full-screen display, `/?view=referee` clock controls, `/?view=overlay` transparent lower third. Broadcast tools: `/?view=studio` operator Lower thirds studio and `/?view=lowerthirds` read-only transparent OBS graphics. Local storage synchronizes within one origin/browser profile. The MySQL server shares data between authenticated browsers and devices. OBS/PRISM application-specific validation remains outstanding.
 
 This is a reconstructed starter, not an exact migration of the previous HTML or separate pages. Uses a new storage key; existing legacy games are not imported. No external background image is included; breaks use a scoreboard banner. Timing defaults to continuous play after scoring, not a verified league rule set. Engine tests and automated Chrome browser checks cover the workflows below; cross-device and OBS/PRISM validation remain outstanding.
 
@@ -14,7 +14,7 @@ Open `/?view=home` or choose **Home** in the app navigation. The page introduces
 
 ## Shared MySQL storage
 
-The Node server serves the built frontend and a same-origin authenticated API. One shared game and one tournament are stored in an additive `courtside_shared_state` InnoDB table. Startup creates this table, its singleton row and the separate host-account tables if absent; it never clears existing data or modifies other tables. Row locking and revision checks reject competing saves instead of silently overwriting them. Lost responses are checked against the last save receipt without automatically replaying scoring actions.
+The Node server serves the built frontend and a same-origin authenticated API. One shared game and one tournament are stored in an additive `courtside_shared_state` InnoDB table. Broadcast studio presets and published graphics use a separate additive `courtside_broadcast_state` InnoDB table, coordinated by the same revision/receipt transaction. No existing table is altered or cleared. Startup creates this table, its singleton row and the separate host-account tables if absent; it never clears existing data or modifies other tables. Row locking and revision checks reject competing saves instead of silently overwriting them. Lost responses are checked against the last save receipt without automatically replaying scoring actions.
 
 For `courtside.frowear.com`, configure these secrets in Hostinger's **server environment** (never in frontend variables or Git):
 
@@ -146,6 +146,33 @@ A small canvas sample finds a dominant visible color, favoring colored artwork o
 
 Generated score text is checked at **7:1 or higher** against the team gradient backgrounds. Names, metadata and accent text target **4.5:1 or higher** using the [W3C contrast calculation](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). OBS player-card accents are separately adjusted for the lightest possible (white) video frame behind the existing semi-transparent card; its text stays opaque. The central clock remains neutral. Colors are presentation-only: no game rules, stored statistics or storage formats change.
 
+## OBS lower-thirds studio
+
+Open **Broadcast studio** in the navigation (`/?view=studio`). An approved operator can prepare graphics, save a preset library, preview drafts and explicitly **Take live**. Shared mode synchronizes the published output across browsers/devices; viewer accounts receive published output without the preset library and cannot publish or change presets. This uses the same shared event space as the game/tournament, without organization isolation.
+
+| Template | Content |
+| --- | --- |
+| Pregame interview | Guest name, role, segment details and optional photo |
+| Presenter name & title | Presenter, job title and optional organization/photo |
+| Game recap | Two team names, score snapshot, score label and details |
+| Scrolling banner | Fixed short label plus a continuous marquee message |
+| Sponsor mention | Sponsor name, message and optional logo |
+| Game hashtags | Game hashtags and a call to join the conversation |
+| Upcoming event | Event name, date/time text, venue/details and optional image |
+| Custom message | Headline, subtitle, message and optional image |
+
+Use **Draft preview** while editing and **On-air output** to inspect what is published. Typing, pressing Enter, saving a preset or editing a saved preset never publishes it. **Take live** captures a new snapshot and starts its timestamp-based display time. Choose 5–120 seconds, or **0** to hold until hidden. One lower third and one scrolling banner can be live together. **Hide lower third**, **Hide banner** and **Clear all graphics** are independent of the game clocks and scoreboard. Reduced motion disables slides and scrolling while keeping the message visible.
+
+Recaps can copy **Current game** scores or a saved final tournament result using **Use source scores**. Copying current scores labels them as current; a recorded result uses a final-score label. Review the snapshot/label before taking it live. Later score changes do not rewrite an already published recap. Upcoming-event dates are displayed as entered; this is a graphic, not a scheduled automation. Short on-air line limits are shown in preview (headline/team names: two lines, subtitle: three, body: four). Marquee copy scrolls in full. Accent colors are adjusted for readability. Sponsor logos use light/dark image backings chosen from the image.
+
+Add a separate OBS Browser Source for `https://courtside.frowear.com/?view=lowerthirds&storage=shared`, at **1920×1080** or **1280×720**. It is transparent, contains no controls and performs no saves. Use **Interact** to sign in with viewer access; refresh/sign in again when the session expires. Keep the existing `/?view=overlay` scoreboard as its own OBS source and choose which sources are visible in each scene. The studio's **OBS Browser Source URL** supplies the right shared/local mode. Local mode only synchronizes in one browser origin/profile; OBS needs shared mode to follow an external controller.
+
+Up to **40 presets** and **3 MB** of studio data are supported. Photos/logos use the existing validated upload pipeline (PNG/JPEG/WebP, resized to 256 pixels). **Export studio** backs up presets/images and published cue snapshots. **Import studio backup** validates the file, asks before replacement and always restores **off air**. Export before replacement or any future migration. Unreadable studio data can be exported as a raw recovery file; it is preserved until a validated replacement is confirmed. Existing game and tournament export/import remain separate and unchanged; studio data is not copied through the old game/tournament migration prompt.
+
+The new additive database table requires the existing application database user to retain CREATE permission. Startup creates only its singleton row if absent; initialization never rewrites existing game, tournament, account or studio content. Shared saves retain revision conflict detection, transaction locking and mutation receipts. Failed saves do not appear on air or fall back to local writes. Output expiry is projected from timestamps without writing expired cues back to storage. Shared clients keep the existing one-second polling cadence.
+
+Automated Chrome checks cover all eight templates, separate draft/live content, concurrent marquee/lower-third layers, images, timestamps, backup/recovery, stale presets, failed saves, shared output, mobile operator layout and 720p geometry. HTTP checks verify viewer write rejection; isolated MySQL checks cover persistence, additive initialization and competing game/studio writes. Application-specific OBS/PRISM capture still needs a live check.
+
 ## OBS player scoring highlights
 
 Use `https://courtside.frowear.com/?view=overlay&storage=shared` as an OBS Browser Source. Match the source dimensions to your canvas (1920×1080 or 1280×720); the background remains transparent. Use OBS **Interact** to sign in with viewer access when needed. For same-browser device-only games, use `/?view=overlay&storage=local`; OBS uses its own browser profile, so browser-local games are not shared with an external controller. Shared storage is the cross-device option.
@@ -221,7 +248,7 @@ UX checks cover active navigation at phone/desktop sizes, display-menu keyboard 
 2. Custom game-rule setup completed: periods/durations, optional shot clock and manual reset, personal/team foul limits and reset policy, timeout allowance/durations, halftime and stop-after-score behavior. Remaining: verified league presets, overtime, automatic bonus/free-throw rules, timeout replenishment policies and conditional late-game clock rules.
 3. Completed: roster CRUD, substitution dialog, no-bench foul-out handling, game reset preserving rosters, shot-clock independent controls and exact official time entry.
 4. Export/import and storage error handling completed. Court shot attempts/makes, free throws and shot-specific void corrections completed. Remaining: assists linked to plays, general undo/corrections and legacy storage migration.
-5. Scoreboard, overlay and court/roster/report UI redesigned with 1080p browser checks. Animated OBS player scoring cards implemented. Remaining: configurable halftime background image, configurable broadcast themes and OBS/PRISM integration tests.
+5. Scoreboard, overlay and court/roster/report UI redesigned with 1080p browser checks. Animated OBS player scoring cards and the eight-template Lower thirds studio implemented. Remaining: configurable halftime background image, configurable broadcast themes and OBS/PRISM integration tests.
 6. Team/roster views, report views and shared UI helpers extracted. The entry point now routes between game-desk.js and tournament-view.js. Continue splitting scoreboard, referee, journal and overlay modules out of game-desk.js. Expand browser coverage for timer boundaries and interrupted imports.
 
 7. Tournament directory, manual schedule, results, standings, backups and shared MySQL persistence implemented. Remaining: multiple tournaments, automatic round-robin/brackets and configurable standings policies.

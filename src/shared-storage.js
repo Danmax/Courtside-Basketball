@@ -1,5 +1,6 @@
 import { KEY } from './engine.js';
 import { TOURNAMENT_KEY } from './tournament-storage.js';
+import { STUDIO_KEY } from './broadcast-studio.js';
 
 export class SharedStorage {
   constructor({ state, request, readOnly = false, notify = () => {}, status = () => {}, clock = Date.now }) {
@@ -16,7 +17,7 @@ export class SharedStorage {
   }
   getItem(key) {
     if (this.serialized.has(key)) return this.serialized.get(key);
-    const value = key === KEY ? this.state.game : key === TOURNAMENT_KEY ? this.state.tournament : null;
+    const value = key === KEY ? this.state.game : key === TOURNAMENT_KEY ? this.state.tournament : key === STUDIO_KEY ? this.state.studio : null;
     if (value === null || value === undefined) return null;
     const raw = JSON.stringify({ ...value, _sharedRevision: this.state.revision });
     this.serialized.set(key, raw); return raw;
@@ -35,7 +36,7 @@ export class SharedStorage {
   async save(key, json, expectedRaw) {
     if (this.readOnly) throw new Error('This display is read-only.');
     if (expectedRaw !== undefined && this.getItem(key) !== expectedRaw) throw new Error('Shared data changed. Review the current state and try again.');
-    if (![KEY, TOURNAMENT_KEY].includes(key)) throw new Error('Unknown shared data key.');
+    if (![KEY, TOURNAMENT_KEY, STUDIO_KEY].includes(key)) throw new Error('Unknown shared data key.');
     const value = JSON.parse(json), input = { key, value, revision: this.state.revision, mutationId: globalThis.crypto.randomUUID() };
     return this.commit(input);
   }
