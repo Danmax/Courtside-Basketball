@@ -120,3 +120,53 @@ test('stats show and search linked player profiles without changing the game or 
   await page.getByLabel('Stats source',{exact:true}).selectOption('match:'+t.matches[0].id);
   await expect(page.locator('.player-stat-table tbody tr')).toHaveCount(0);
 });
+
+test('player cards preview styles, upload photos and download PNG without writing saved data', async ({ page }) => {
+  const game = initial(); Object.assign(game.teams.A.players[0], { name: '<Alex>', pts: 21, reb: 10, ast: 8 });
+  await seed(page, game);
+  const saved = await page.evaluate(() => ({ ...localStorage }));
+  await page.getByRole('button', { name: 'Create player card', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create player card' });
+  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /21 PTS.*10 REB.*8 AST/);
+  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /<Alex>/);
+  const before = await dialog.locator('canvas').evaluate(c => c.toDataURL());
+  await dialog.getByLabel('Card style', { exact: true }).selectOption('emerald');
+  expect(await dialog.locator('canvas').evaluate(c => c.toDataURL())).not.toBe(before);
+  await dialog.getByLabel('Player name', { exact: true }).fill('Jordan Rivers');
+  await dialog.getByLabel('Team / school', { exact: true }).fill('Riverdale High');
+  await expect(dialog.locator('figcaption')).toContainText('Jordan Rivers · Riverdale High');
+  await dialog.getByLabel('Card photo', { exact: true }).setInputFiles({ name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from('not a photo') });
+  await expect(dialog.getByRole('status')).toContainText('Choose a PNG');
+  const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 30; c.height = 50; const ctx = c.getContext('2d'); ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, 30, 50); return c.toDataURL().split(',')[1]; });
+  await dialog.getByLabel('Card photo', { exact: true }).setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(dialog.getByRole('status')).toHaveText('Card photo ready.');
+  const photoPixel = await dialog.locator('canvas').evaluate(c => [...c.getContext('2d').getImageData(750, 600, 1, 1).data]);
+  expect(photoPixel).toEqual([255, 0, 0, 255]);
+  const downloadEvent = page.waitForEvent('download'); await dialog.getByRole('button', { name: 'Download PNG' }).click();
+  const download = await downloadEvent; expect(download.suggestedFilename()).toBe('Jordan-Rivers-basketball-card.png');
+  const path = await download.path();
+  const { readFile } = await import('node:fs/promises'); const bytes = await readFile(path);
+  expect(bytes.subarray(1, 4).toString()).toBe('PNG'); expect(bytes.readUInt32BE(16)).toBe(1500); expect(bytes.readUInt32BE(20)).toBe(2100);
+  await dialog.getByRole('button', { name: 'Remove card photo' }).click();
+  expect(await dialog.locator('canvas').evaluate(c => [...c.getContext('2d').getImageData(750, 600, 1, 1).data])).not.toEqual(photoPixel);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(saved);
+});
+
+test('tournament card captures per-appearance mode and survives live refresh as a snapshot', async ({ page }) => {
+  const { t, game } = fixture(); await seed(page, game, t);
+  await page.getByLabel('Stats source', { exact: true }).selectOption('tournament');
+  await page.getByLabel('Team', { exact: true }).selectOption(t.teams[0].id);
+  await page.getByLabel('Display values', { exact: true }).selectOption('average');
+  await page.getByRole('button', { name: 'Create player card', exact: true }).click();
+  await expect(page.getByRole('dialog').locator('figcaption')).toContainText('7.5 PTS');
+  await expect(page.getByRole('dialog').locator('figcaption')).toContainText('PER RECORDED APPEARANCE');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Stats source', { exact: true }).selectOption('current');
+  await page.getByRole('button', { name: 'Create player card', exact: true }).click();
+  await page.getByLabel('Collection title', { exact: true }).fill('MY COLLECTION');
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: null })));
+  await expect(page.getByLabel('Collection title', { exact: true })).toHaveValue('MY COLLECTION');
+});

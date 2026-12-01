@@ -1,3 +1,4 @@
+import { openPlayerCard } from './player-card-view.js';
 import { formatHeight } from './profiles.js';
 import { profileImage } from './image-upload.js';
 import { appStorage, appNow } from './app-storage.js';
@@ -109,6 +110,8 @@ export function mountPlayerStats(app) {
   function profile(parent, player) {
     const feature = node('section', '', parent, 'player-feature'); feature.tabIndex = -1; feature.setAttribute('aria-label', 'Selected player details');
     node('span', 'PLAYER SPOTLIGHT', feature, 'eyebrow');
+    const createCard = node('button', 'Create player card', feature, 'create-player-card'); createCard.type = 'button';
+    createCard.onclick = () => openPlayerCard(player, { average, source: dataset().label });
     const header = node('div', '', feature, 'spotlight-header'); node('span', player.number, header, 'spotlight-jersey');
     profileImage(header, player.profile?.photo, player.name + ' photo', 'profile-portrait');
     const identity = node('div', '', header); node('h2', player.name, identity); node('p', player.teamName, identity); profileImage(identity, player.teamLogo, player.teamName + ' logo', 'team-logo');

@@ -1,0 +1,16 @@
+.player-card-dialog { width: min(1080px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; overflow: auto; padding: 24px; border: 1px solid #587596; border-radius: 18px; background: #101c2c; color: #edf4ff; }
+.player-card-dialog::backdrop { background: #030914cc; backdrop-filter: blur(6px); }
+.card-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 18px; }
+.card-dialog-header h2 { margin: 0; }
+.card-creator-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.card-creator-controls { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card-creator-controls label { display: flex; flex-direction: column; gap: 5px; }
+.card-creator-controls input, .card-creator-controls select { width: 100%; min-width: 0; box-sizing: border-box; }
+.card-creator-controls p { margin: 0; }
+.card-creator-controls [role=status]:empty { display: none; }
+.card-creator-controls small, .card-preview figcaption { color: #b0c3d8; font-size: 12px; line-height: 1.5; }
+.card-preview { margin: 0; position: sticky; top: 0; min-width: 0; }
+.card-preview canvas { width: 100%; height: auto; display: block; border-radius: 12px; box-shadow: 0 16px 50px #0008; }
+.card-preview figcaption { margin-top: 12px; overflow-wrap: anywhere; }
+.create-player-card { margin-top: 16px; }
+@media (max-width: 650px) { .player-card-dialog { padding: 16px; } .card-creator-layout { grid-template-columns: minmax(0, 1fr); } .card-preview { position: static; max-width: 400px; width: 100%; justify-self: center; } }
