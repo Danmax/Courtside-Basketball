@@ -187,3 +187,9 @@
  .toolbar-pinned .live-toolbar{top:calc(var(--header-height,120px) + 6px)}
  .toolbar-pinned #app{scroll-margin-top:var(--header-height,120px)}
 }
+@media(max-width:370px){
+ .app-header{padding-left:12px;padding-right:12px;column-gap:6px}
+ .app-header .brand{font-size:14px;letter-spacing:1px;gap:6px}
+ .app-header .brand-ball{width:20px;height:20px;flex-shrink:0}
+ .header-tools{gap:4px}
+}
